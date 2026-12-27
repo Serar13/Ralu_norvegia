@@ -1,14 +1,15 @@
 'use strict';
 
 const functions = require('firebase-functions/v1');
-const admin = require('firebase-admin');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const Stripe = require('stripe');
 const { createShopService, ShopError, originAllowed, toOre } = require('./core');
 
-admin.initializeApp();
+initializeApp();
 
-const db = () => admin.firestore();
-const serverTs = () => admin.firestore.FieldValue.serverTimestamp();
+const db = () => getFirestore();
+const serverTs = () => FieldValue.serverTimestamp();
 const rows = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
 const store = {
@@ -256,7 +257,11 @@ async function handler(req, res) {
     if (error instanceof ShopError) {
       return res.status(error.status).json({ error: error.code, ...error.extra });
     }
-    functions.logger.error('Shop API operation failed', { code: error.code || 'internal', message: error.message });
+    functions.logger.error('Shop API operation failed', {
+      errCode: error.code || 'internal',
+      errMsg: String(error.message || error),
+      stack: error.stack,
+    });
     return res.status(500).json({ error: 'internal_error' });
   }
 }
