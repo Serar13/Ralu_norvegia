@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { registerSiteUser, signInSiteUser, signOutSiteUser, watchSiteAuth } from './lib/auth.js';
 import { createShopOrder, listShopProducts, recordShopEvent } from './lib/shop.js';
+import {
+  fetchCartQuote,
+  fetchPromotions,
+  formatCountdownHMS,
+  formatKr,
+  getProductPromoPrice,
+  submitShopCheckout,
+} from './lib/shopApi.js';
 import { subscribeNewsletter } from './lib/newsletter.js';
 import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
 import { db } from './firebase.js';
@@ -130,9 +138,28 @@ export default function App() {
   const [activeBlogPostSlug, setActiveBlogPostSlug] = useState(null);
   const [cookieConsent, setCookieConsent] = useState(() => localStorage.getItem('cookiesAccepted'));
 
+  // Promotions, Happy Hour & cart quote
+  const [promoData, setPromoData] = useState({
+    promotions: [],
+    activePromotions: [],
+    upcomingPromotions: [],
+    shippingFee: null,
+    freeShippingThreshold: null,
+  });
+  const [appliedCode, setAppliedCode] = useState('');
+  const [quote, setQuote] = useState(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [codeError, setCodeError] = useState('');
+
   useEffect(() => {
     let alive = true;
     recordShopEvent('site_view', { path: window.location.pathname });
+
+    // Load active Happy Hour / automatic promotions & shipping config (graceful fallback)
+    fetchPromotions().then((res) => {
+      if (!alive || !res.ok) return;
+      setPromoData(res);
+    });
 
     // Load products
     listShopProducts()
@@ -388,7 +415,115 @@ export default function App() {
   );
 
   const cartCount = cartItems.reduce((sum, item) => sum + item.qty, 0);
-  const cartTotal = cartItems.reduce((sum, item) => sum + getProductPriceNumber(item) * item.qty, 0);
+  const cartSubtotal = cartItems.reduce((sum, item) => sum + getProductPriceNumber(item) * item.qty, 0);
+
+  const effectiveShippingFee = useMemo(() => {
+    if (promoData.shippingFee != null) return promoData.shippingFee;
+    if (config?.shippingFee != null) return Number(config.shippingFee);
+    return 79;
+  }, [promoData.shippingFee, config?.shippingFee]);
+
+  const effectiveFreeShippingThreshold = useMemo(() => {
+    if (promoData.freeShippingThreshold != null) return promoData.freeShippingThreshold;
+    if (config?.freeShippingThreshold != null) return Number(config.freeShippingThreshold);
+    return 599;
+  }, [promoData.freeShippingThreshold, config?.freeShippingThreshold]);
+
+  // Fallback client-side quote when backend /quote is unreachable
+  const fallbackQuote = useMemo(() => {
+    let automaticDiscount = 0;
+    const appliedDiscounts = [];
+    const promoTotals = new Map();
+
+    for (const item of cartItems) {
+      const promoInfo = getProductPromoPrice(item, promoData.activePromotions);
+      if (promoInfo) {
+        const saving = (promoInfo.originalPrice - promoInfo.discountedPrice) * item.qty;
+        if (saving > 0) {
+          automaticDiscount += saving;
+          const prev = promoTotals.get(promoInfo.promo.id) || {
+            title: promoInfo.promo.badge || promoInfo.promo.title || 'Kampanje',
+            amount: 0,
+            kind: 'automatic',
+          };
+          prev.amount += saving;
+          promoTotals.set(promoInfo.promo.id, prev);
+        }
+      }
+    }
+    promoTotals.forEach((entry) => appliedDiscounts.push(entry));
+    automaticDiscount = Math.round(automaticDiscount * 100) / 100;
+    const afterDiscount = Math.max(0, cartSubtotal - automaticDiscount);
+
+    const hasFreeShipPromo = promoData.activePromotions.some(
+      (p) => p.type === 'free_shipping' && afterDiscount >= (p.minSubtotal || 0),
+    );
+    const qualifiesThreshold =
+      effectiveFreeShippingThreshold > 0 && afterDiscount >= effectiveFreeShippingThreshold;
+    const shippingFee =
+      cartItems.length === 0 || hasFreeShipPromo || qualifiesThreshold ? 0 : effectiveShippingFee;
+
+    return {
+      subtotal: cartSubtotal,
+      discountTotal: automaticDiscount,
+      appliedDiscounts,
+      shippingFee,
+      freeShippingThreshold: effectiveFreeShippingThreshold,
+      total: Math.max(0, afterDiscount + shippingFee),
+      appliedCode: '',
+      codeValid: false,
+    };
+  }, [cartItems, cartSubtotal, promoData.activePromotions, effectiveShippingFee, effectiveFreeShippingThreshold]);
+
+  // Debounced live quote from shopApi POST /quote
+  useEffect(() => {
+    if (cartItems.length === 0) {
+      setQuote(null);
+      setCodeError('');
+      setQuoteLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setQuoteLoading(true);
+      const res = await fetchCartQuote({ items: cartItems, code: appliedCode });
+      if (cancelled) return;
+      setQuoteLoading(false);
+
+      if (res.ok) {
+        setQuote(res);
+        setCodeError(res.codeError || '');
+      } else if (!res.networkError) {
+        setCodeError(res.message || '');
+      } else {
+        // Network unreachable: silently use fallback quote
+        setQuote(null);
+        if (appliedCode) {
+          setCodeError('Kunne ikke validere rabattkoden akkurat nå. Prøv igjen om litt.');
+        }
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cartItems, appliedCode]);
+
+  const activeQuote = quote || fallbackQuote;
+  const cartTotal = activeQuote.total;
+
+  function handleApplyCode(rawCode) {
+    const clean = String(rawCode || '').trim().toUpperCase();
+    setCodeError('');
+    setAppliedCode(clean);
+  }
+
+  function handleRemoveCode() {
+    setAppliedCode('');
+    setCodeError('');
+  }
   const customerDefaults = useMemo(
     () => ({
       name: getProfileName(authProfile, authUser),
@@ -476,94 +611,105 @@ export default function App() {
     if (cartItems.length === 0) return;
     setCheckoutStatus({ type: 'loading', message: 'Behandler betaling...' });
 
-    trackCheckoutStarted(cartItems, cartTotal);
+    const finalTotal = activeQuote.total;
+    trackCheckoutStarted(cartItems, finalTotal);
+    recordShopEvent('checkout_started', {
+      total: finalTotal,
+      paymentMethod: customer.paymentMethod || 'stripe',
+      code: appliedCode || '',
+    });
 
-    if (customer.paymentMethod === 'stripe' || customer.paymentMethod === 'vipps') {
-      try {
-        const functionsUrl = window.location.hostname === 'localhost'
-          ? 'http://127.0.0.1:5001/ralunorvegia/us-central1/createStripeCheckoutSession'
-          : 'https://us-central1-ralunorvegia.cloudfunctions.net/createStripeCheckoutSession';
+    const successUrl = `${window.location.origin}${window.location.pathname}#/order-success`;
+    const cancelUrl = window.location.href;
 
-        const res = await fetch(functionsUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
+    const apiRes = await submitShopCheckout({
+      items: cartItems,
+      code: appliedCode,
+      customer,
+      paymentMethod: customer.paymentMethod,
+      successUrl,
+      cancelUrl,
+    });
+
+    if (apiRes.ok) {
+      const orderTotal = apiRes.total != null ? apiRes.total : finalTotal;
+      if (apiRes.url) {
+        sessionStorage.setItem(
+          'pendingPurchase',
+          JSON.stringify({
+            orderId: apiRes.orderId,
+            total: orderTotal,
             items: cartItems.map((item) => ({
               ...item,
               priceValue: getProductPriceNumber(item),
             })),
-            customer,
-            total: cartTotal,
-            successUrl: window.location.origin + window.location.pathname,
-            cancelUrl: window.location.href,
+            method: customer.paymentMethod,
           }),
+        );
+        setCart({});
+        setAppliedCode('');
+        window.location.href = apiRes.url;
+        return;
+      }
+
+      // Non-redirect payment (e.g. bank_transfer)
+      const ref = apiRes.paymentReference || `KID-${Math.floor(100000000 + Math.random() * 900000000)}`;
+      const bankAccount = apiRes.bankAccount || config?.bankAccount || '1234.56.78901';
+      setCart({});
+      setAppliedCode('');
+      setCheckoutStatus({
+        type: 'success',
+        message: `Bestilling sendt! Overfør ${orderTotal.toLocaleString('nb-NO')} kr til konto: ${bankAccount} med KID: ${ref}.`,
+      });
+      trackPurchase(apiRes.orderId, orderTotal, cartItems, customer.paymentMethod || 'bank_transfer');
+      recordShopEvent('order_created', {
+        orderId: apiRes.orderId,
+        total: orderTotal,
+        paymentMethod: customer.paymentMethod || 'bank_transfer',
+      });
+      return;
+    }
+
+    // Fallback to direct Firestore order ONLY for bank_transfer if shopApi is unreachable
+    if (apiRes.networkError && customer.paymentMethod === 'bank_transfer') {
+      const ref = 'KID-' + Math.floor(100000000 + Math.random() * 900000000);
+      try {
+        const orderId = await createShopOrder({
+          customer: {
+            ...customer,
+            paymentStatus: 'pending_bank_transfer',
+            paymentReference: ref,
+          },
+          items: cartItems.map((item) => ({
+            ...item,
+            priceValue: getProductPriceNumber(item),
+          })),
+          total: finalTotal,
         });
 
-        if (!res.ok) {
-          const text = await res.text();
-          throw new Error(text || 'Kunne ikke opprette betalingssesjon.');
-        }
+        setCart({});
+        setAppliedCode('');
+        setCheckoutStatus({
+          type: 'success',
+          message: `Bestilling sendt! Overfør ${finalTotal.toLocaleString('nb-NO')} kr til konto: ${config?.bankAccount || '1234.56.78901'} med KID: ${ref}.`,
+        });
 
-        const data = await res.json();
-        if (data.url) {
-          sessionStorage.setItem('pendingPurchase', JSON.stringify({
-            orderId: data.orderId,
-            total: cartTotal,
-            items: cartItems.map((item) => ({
-              ...item,
-              priceValue: getProductPriceNumber(item),
-            })),
-            method: customer.paymentMethod
-          }));
-          setCart({});
-          window.location.href = data.url;
-        } else {
-          throw new Error('Mottok ingen betalingslenke fra serveren.');
-        }
+        trackPurchase(orderId, finalTotal, cartItems, 'bank_transfer');
+        recordShopEvent('order_created', { orderId, total: finalTotal, paymentMethod: 'bank_transfer' });
       } catch (error) {
-        console.error('Stripe checkout failed:', error);
+        console.error('Checkout fallback failed:', error);
         setCheckoutStatus({
           type: 'error',
-          message: error.message || 'Betaling feilet. Vennligst prøv igjen.',
+          message: 'Kunne ikke fullføre bestillingen akkurat nå. Vennligst prøv igjen.',
         });
       }
       return;
     }
 
-    let ref = 'KID-' + Math.floor(100000000 + Math.random() * 900000000);
-    let status = 'pending_bank_transfer';
-
-    try {
-      const orderId = await createShopOrder({
-        customer: {
-          ...customer,
-          paymentStatus: status,
-          paymentReference: ref,
-        },
-        items: cartItems.map((item) => ({
-          ...item,
-          priceValue: getProductPriceNumber(item),
-        })),
-        total: cartTotal,
-      });
-
-      setCart({});
-      setCheckoutStatus({
-        type: 'success',
-        message: `Bestilling sendt! Overfør ${cartTotal.toLocaleString('nb-NO')} kr til konto: ${config?.bankAccount || '1234.56.78901'} med KID: ${ref}.`,
-      });
-
-      trackPurchase(orderId, cartTotal, cartItems, customer.paymentMethod || 'manual');
-      recordShopEvent('order_created', { orderId, total: cartTotal, paymentMethod: customer.paymentMethod || 'manual' });
-    } catch (error) {
-      console.error('Checkout failed:', error);
-      setCheckoutStatus({
-        type: 'error',
-        message: 'Kunne ikke fullføre bestillingen akkurat nå. Vennligst prøv igjen.',
-      });
-    }
+    setCheckoutStatus({
+      type: 'error',
+      message: apiRes.error || 'Betaling feilet. Vennligst prøv igjen.',
+    });
   }
 
   async function handleLogin(credentials) {
@@ -631,6 +777,10 @@ export default function App() {
   return (
     <>
       <a className="skip-link" href="#main-content">Hopp til innhold</a>
+      <PromoBanner
+        activePromotions={promoData.activePromotions}
+        upcomingPromotions={promoData.upcomingPromotions}
+      />
       <Header
         cartCount={cartCount}
         signedIn={Boolean(authUser)}
@@ -685,6 +835,13 @@ export default function App() {
           open={cartOpen}
           items={cartItems}
           total={cartTotal}
+          quote={activeQuote}
+          quoteLoading={quoteLoading}
+          appliedCode={appliedCode}
+          codeError={codeError}
+          onApplyCode={handleApplyCode}
+          onRemoveCode={handleRemoveCode}
+          freeShippingThreshold={effectiveFreeShippingThreshold}
           mailHref={mailHref}
           signedIn={Boolean(authUser)}
           customerDefaults={customerDefaults}
@@ -707,8 +864,14 @@ export default function App() {
               qty={featuredQty}
               setQty={setFeaturedQty}
               onAdd={() => addToCart(featuredProduct, featuredQty)}
+              activePromotions={promoData.activePromotions}
             />
-            <ProductGrid products={shopProducts} loading={shopLoading} onAdd={addToCart} />
+            <ProductGrid
+              products={shopProducts}
+              loading={shopLoading}
+              onAdd={addToCart}
+              activePromotions={promoData.activePromotions}
+            />
             <ResourceSection />
             <TestimonialBand />
             <AppPromoSection />
@@ -723,6 +886,7 @@ export default function App() {
             products={shopProducts}
             onAdd={addToCart}
             onBack={() => { window.location.hash = '#produkter'; }}
+            activePromotions={promoData.activePromotions}
           />
         )}
         {view === 'blog' && (
@@ -786,6 +950,67 @@ export default function App() {
 
     </>
   );
+}
+
+function PromoBanner({ activePromotions, upcomingPromotions }) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const activePromo = useMemo(
+    () => (activePromotions || []).find((p) => p.activeNow) || null,
+    [activePromotions],
+  );
+
+  const upcomingPromo = useMemo(() => {
+    if (activePromo) return null;
+    const within24h = (upcomingPromotions || [])
+      .map((p) => ({ promo: p, startMs: p.nextStartsAt ? Date.parse(p.nextStartsAt) : NaN }))
+      .filter((x) => Number.isFinite(x.startMs) && x.startMs > nowMs && x.startMs - nowMs <= 24 * 3600 * 1000)
+      .sort((a, b) => a.startMs - b.startMs);
+    return within24h[0] || null;
+  }, [activePromo, upcomingPromotions, nowMs]);
+
+  useEffect(() => {
+    if (!activePromo && !upcomingPromo) return undefined;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [activePromo, upcomingPromo]);
+
+  if (activePromo) {
+    const endsMs = activePromo.currentEndsAt ? Date.parse(activePromo.currentEndsAt) : NaN;
+    const remainingMs = Number.isFinite(endsMs) ? endsMs - nowMs : 0;
+
+    return (
+      <div className="promo-banner is-live" role="region" aria-label="Aktiv kampanje">
+        <div className="container promo-banner-inner">
+          <span className="promo-banner-pill">⚡ {activePromo.badge || 'HAPPY HOUR'}</span>
+          <span className="promo-banner-text">
+            {activePromo.title || 'Automatisk rabatt trekkes fra i kassen!'}
+          </span>
+          {remainingMs > 0 && (
+            <span className="promo-banner-timer" aria-live="off">
+              Slutter om <strong>{formatCountdownHMS(remainingMs)}</strong>
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (upcomingPromo) {
+    const remainingMs = Math.max(0, upcomingPromo.startMs - nowMs);
+    return (
+      <div className="promo-banner is-upcoming" role="region" aria-label="Kommende kampanje">
+        <div className="container promo-banner-inner">
+          <span className="promo-banner-text">
+            🕒 Neste {upcomingPromo.promo.title || 'Happy Hour'} starter om{' '}
+            <strong className="promo-banner-countdown-inline">{formatCountdownHMS(remainingMs)}</strong>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
 }
 
 function Header({ cartCount, signedIn, onCartOpen, onSearchOpen, onAccountOpen, onMobileMenuOpen, menuOpen, company }) {
@@ -1191,7 +1416,12 @@ function TestimonialBand() {
   );
 }
 
-function FeaturedProductSection({ product, qty, setQty, onAdd }) {
+function FeaturedProductSection({ product, qty, setQty, onAdd, activePromotions = [] }) {
+  const promo = getProductPromoPrice(product, activePromotions);
+  const displayPrice = promo ? promo.formattedDiscounted : product.price;
+  const displayCompare = promo ? promo.formattedOriginal : product.compareAt;
+  const displayBadge = promo ? `⚡ ${promo.badge}` : product.badge;
+
   return (
     <section className="featured-band reveal" id="butikk">
       <div className="featured-product container">
@@ -1204,9 +1434,9 @@ function FeaturedProductSection({ product, qty, setQty, onAdd }) {
         <h2><a href={`#product/${product.id}`}>{product.title}</a></h2>
         <p className="subtitle">{product.subtitle}</p>
         <div className="price-row">
-          <span className="sale-price">{product.price}</span>
-          {product.compareAt && <span className="compare-price">{product.compareAt}</span>}
-          {product.badge && <span className="sale-badge">{product.badge}</span>}
+          <span className="sale-price">{displayPrice}</span>
+          {displayCompare && <span className="compare-price">{displayCompare}</span>}
+          {displayBadge && <span className={`sale-badge ${promo ? 'is-promo' : ''}`}>{displayBadge}</span>}
         </div>
         <p className="tax-note">Inkludert mva. Frakt beregnes ved kassen.</p>
         {product.description && <p className="product-description">{product.description}</p>}
@@ -1245,7 +1475,7 @@ function QuantityControl({ id, qty, onChange }) {
   );
 }
 
-function ProductGrid({ products, loading, onAdd }) {
+function ProductGrid({ products, loading, onAdd, activePromotions = [] }) {
   const [category, setCategory] = useState('Alle');
   const [query, setQuery] = useState('');
   const categories = [...new Set(products.map((product) => product.category).filter(Boolean))];
@@ -1277,31 +1507,40 @@ function ProductGrid({ products, loading, onAdd }) {
       </div>
 
       <div className="product-grid">
-        {filtered.map((product) => (
-          <article className="product-card" key={product.id}>
-            <a className="product-card-media" href={`#product/${product.id}`} aria-label={`Se ${product.title}`}>
-              {product.badge && <span className="card-badge">{product.badge}</span>}
-              <img src={product.image} alt={product.title} loading="lazy" width="400" height="400" />
-            </a>
-            <div className="product-card-body">
-              <h3><a href={`#product/${product.id}`}>{product.title}</a></h3>
-              <p>{product.subtitle}</p>
-              <div className="product-card-bottom">
-              <div className="card-price">
-                {product.compareAt && <span>{product.compareAt}</span>}
-                <strong>{product.price}</strong>
+        {filtered.map((product) => {
+          const promo = getProductPromoPrice(product, activePromotions);
+          const displayPrice = promo ? promo.formattedDiscounted : product.price;
+          const displayCompare = promo ? promo.formattedOriginal : product.compareAt;
+          const displayBadge = promo ? `⚡ ${promo.badge}` : product.badge;
+
+          return (
+            <article className="product-card" key={product.id}>
+              <a className="product-card-media" href={`#product/${product.id}`} aria-label={`Se ${product.title}`}>
+                {displayBadge && (
+                  <span className={`card-badge ${promo ? 'card-badge-promo' : ''}`}>{displayBadge}</span>
+                )}
+                <img src={product.image} alt={product.title} loading="lazy" width="400" height="400" />
+              </a>
+              <div className="product-card-body">
+                <h3><a href={`#product/${product.id}`}>{product.title}</a></h3>
+                <p>{product.subtitle}</p>
+                <div className="product-card-bottom">
+                <div className="card-price">
+                  {displayCompare && <span>{displayCompare}</span>}
+                  <strong className={promo ? 'card-price-promo' : ''}>{displayPrice}</strong>
+                </div>
+                {product.options?.length > 0 && product.inventory !== 0 ? (
+                  <a className="product-add" href={`#product/${product.id}`} aria-label={`Velg alternativer for ${product.title}`}>Velg</a>
+                ) : (
+                  <button className="product-add" type="button" disabled={product.inventory === 0} aria-label={`${product.inventory === 0 ? 'Utsolgt' : 'Legg i handlekurv'}: ${product.title}`} title={product.inventory === 0 ? 'Utsolgt' : 'Legg i handlekurv'} onClick={() => onAdd(product)}>
+                    {product.inventory === 0 ? <Minus width={18} height={18} /> : <Plus width={18} height={18} />}
+                  </button>
+                )}
+                </div>
               </div>
-              {product.options?.length > 0 && product.inventory !== 0 ? (
-                <a className="product-add" href={`#product/${product.id}`} aria-label={`Velg alternativer for ${product.title}`}>Velg</a>
-              ) : (
-                <button className="product-add" type="button" disabled={product.inventory === 0} aria-label={`${product.inventory === 0 ? 'Utsolgt' : 'Legg i handlekurv'}: ${product.title}`} title={product.inventory === 0 ? 'Utsolgt' : 'Legg i handlekurv'} onClick={() => onAdd(product)}>
-                  {product.inventory === 0 ? <Minus width={18} height={18} /> : <Plus width={18} height={18} />}
-                </button>
-              )}
-              </div>
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
       {!filtered.length && <div className="shop-empty"><h3>Ingen produkter funnet.</h3><button className="underlined-link" type="button" onClick={() => { setCategory('Alle'); setQuery(''); }}>Vis alle produkter</button></div>}
     </section>
@@ -1498,6 +1737,13 @@ function CartDrawer({
   open,
   items,
   total,
+  quote,
+  quoteLoading,
+  appliedCode,
+  codeError,
+  onApplyCode,
+  onRemoveCode,
+  freeShippingThreshold,
   mailHref,
   customerDefaults,
   signedIn,
@@ -1509,6 +1755,7 @@ function CartDrawer({
   config,
 }) {
   const entered = useEnterAnimation();
+  const [codeInput, setCodeInput] = useState(appliedCode || '');
   const [customer, setCustomer] = useState({
     name: '',
     email: '',
@@ -1516,11 +1763,11 @@ function CartDrawer({
     address: '',
     note: '',
     paymentMethod: 'vipps',
-    vippsPhone: '',
-    cardNumber: '',
-    cardExpiry: '',
-    cardCvc: '',
   });
+
+  useEffect(() => {
+    setCodeInput(appliedCode || '');
+  }, [appliedCode]);
 
   const busy = checkoutStatus.type === 'loading';
   const vippsActive = config ? config.vippsEnabled !== false : true;
@@ -1550,32 +1797,32 @@ function CartDrawer({
     return (event) => setCustomer((current) => ({ ...current, [field]: event.target.value }));
   }
 
+  function handleCodeSubmit(event) {
+    event.preventDefault();
+    const cleaned = codeInput.trim().toUpperCase();
+    if (!cleaned) return;
+    onApplyCode(cleaned);
+  }
+
   function submit(event) {
     event.preventDefault();
     if (!customer.paymentMethod) {
       alert('Vennligst velg en betalingsmåte.');
       return;
     }
-    if (customer.paymentMethod === 'vipps' && !customer.vippsPhone.trim()) {
-      alert('Skriv inn et gyldig mobilnummer for Vipps.');
-      return;
-    }
-    if (customer.paymentMethod === 'stripe') {
-      if (!customer.cardNumber || customer.cardNumber.length < 16) {
-        alert('Skriv inn et gyldig kortnummer på 16 siffer.');
-        return;
-      }
-      if (!customer.cardExpiry || !customer.cardExpiry.includes('/')) {
-        alert('Skriv inn utløpsdato (MM/ÅÅ).');
-        return;
-      }
-      if (!customer.cardCvc || customer.cardCvc.length < 3) {
-        alert('Skriv inn gyldig CVC.');
-        return;
-      }
-    }
     onCheckout(customer);
   }
+
+  const subtotal = Number(quote?.subtotal ?? total ?? 0);
+  const discountTotal = Number(quote?.discountTotal ?? 0);
+  const shippingFee = Number(quote?.shippingFee ?? 0);
+  const grandTotal = Number(quote?.total ?? total ?? 0);
+  const threshold = Number(quote?.freeShippingThreshold ?? freeShippingThreshold ?? 0);
+  const afterDiscount = Math.max(0, subtotal - discountTotal);
+  const freeShipUnlocked = shippingFee === 0 || (threshold > 0 && afterDiscount >= threshold);
+  const freeShipRemaining = threshold > 0 ? Math.max(0, Math.ceil(threshold - afterDiscount)) : 0;
+  const freeShipProgress = threshold > 0 ? Math.min(100, Math.round((afterDiscount / threshold) * 100)) : 100;
+  const appliedDiscounts = Array.isArray(quote?.appliedDiscounts) ? quote.appliedDiscounts : [];
 
   return (
     <aside className={`cart-drawer ${open ? 'open' : ''} ${entered ? 'entered' : ''}`} aria-hidden={!open} onClick={onClose}>
@@ -1605,6 +1852,19 @@ function CartDrawer({
           </div>
         ) : (
           <>
+            {threshold > 0 && (
+              <div className={`free-ship-banner ${freeShipUnlocked ? 'is-unlocked' : ''}`}>
+                <p className="free-ship-text">
+                  {freeShipUnlocked
+                    ? '🎉 Du har fått fri frakt!'
+                    : `🚚 Legg til ${freeShipRemaining.toLocaleString('nb-NO')} kr til for fri frakt!`}
+                </p>
+                <div className="free-ship-track" role="progressbar" aria-valuenow={freeShipProgress} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="free-ship-fill" style={{ width: `${freeShipUnlocked ? 100 : freeShipProgress}%` }} />
+                </div>
+              </div>
+            )}
+
             <div className="cart-lines">
               {items.map((item) => (
                 <div className="cart-line" key={item.id}>
@@ -1626,16 +1886,63 @@ function CartDrawer({
                 </div>
               ))}
             </div>
-            <div className="cart-total">
-              <span>Estimert totalsum</span>
-              <strong>
-                {total.toLocaleString('nb-NO', {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}{' '}
-                kr
-              </strong>
+
+            {/* Discount code input */}
+            <div className="cart-promo-box">
+              <form className="cart-promo-form" onSubmit={handleCodeSubmit}>
+                <input
+                  type="text"
+                  placeholder="Rabattkode"
+                  aria-label="Rabattkode"
+                  value={codeInput}
+                  onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                />
+                <button type="submit" className="btn btn-outline btn-sm" disabled={quoteLoading || !codeInput.trim()}>
+                  {quoteLoading ? '...' : 'Bruk'}
+                </button>
+              </form>
+              {appliedCode && !codeError && (
+                <div className="cart-promo-chip">
+                  <span>🎟️ {appliedCode}</span>
+                  <button type="button" onClick={onRemoveCode} aria-label="Fjern rabattkode">
+                    <X width={14} height={14} />
+                  </button>
+                </div>
+              )}
+              {codeError && <p className="cart-promo-error" role="alert">{codeError}</p>}
             </div>
+
+            {/* Live Price Breakdown */}
+            <div className="cart-breakdown">
+              <div className="cart-breakdown-row">
+                <span>Delsum</span>
+                <span>{formatKr(subtotal)}</span>
+              </div>
+              {appliedDiscounts.length > 0 ? (
+                appliedDiscounts.map((disc, idx) => (
+                  <div className="cart-breakdown-row is-discount" key={disc.id || disc.code || idx}>
+                    <span>{disc.title || disc.badge || disc.code || 'Rabatt'}</span>
+                    <span>-{formatKr(disc.amount ?? disc.discount ?? 0)}</span>
+                  </div>
+                ))
+              ) : discountTotal > 0 ? (
+                <div className="cart-breakdown-row is-discount">
+                  <span>Rabatt</span>
+                  <span>-{formatKr(discountTotal)}</span>
+                </div>
+              ) : null}
+              <div className="cart-breakdown-row">
+                <span>Frakt</span>
+                <span className={shippingFee === 0 ? 'is-free-ship' : ''}>
+                  {shippingFee === 0 ? 'Gratis' : formatKr(shippingFee)}
+                </span>
+              </div>
+              <div className="cart-total">
+                <span>Totalsum</span>
+                <strong>{formatKr(grandTotal)}</strong>
+              </div>
+            </div>
+
             {signedIn ? (
               <p className="cart-auth-note">Du er logget inn. Opplysningene dine er forhåndsutfylt.</p>
             ) : (
@@ -1661,15 +1968,15 @@ function CartDrawer({
                     <button type="button" className={`payment-btn ${customer.paymentMethod === 'vipps' ? 'selected' : ''}`} onClick={() => setCustomer(c => ({ ...c, paymentMethod: 'vipps' }))}>
                       <span className="payment-btn-meta">
                         <strong>Vipps MobilePay</strong>
-                        <span>Mobilnummer verifisering</span>
+                        <span>Rask betaling via Stripe Checkout</span>
                       </span>
                     </button>
                   )}
                   {stripeActive && (
                     <button type="button" className={`payment-btn ${customer.paymentMethod === 'stripe' ? 'selected' : ''}`} onClick={() => setCustomer(c => ({ ...c, paymentMethod: 'stripe' }))}>
                       <span className="payment-btn-meta">
-                        <strong>Kortbetaling</strong>
-                        <span>Visa, Mastercard</span>
+                        <strong>Kort / Klarna</strong>
+                        <span>Visa, Mastercard, Apple Pay</span>
                       </span>
                     </button>
                   )}
@@ -1684,19 +1991,11 @@ function CartDrawer({
                 </div>
               </div>
 
-              {customer.paymentMethod === 'vipps' && vippsActive && (
-                <div className="payment-details-box">
-                  <input required placeholder="Vipps mobilnummer (8 siffer)" maxLength={8} value={customer.vippsPhone} onChange={(e) => setCustomer(c => ({ ...c, vippsPhone: e.target.value.replace(/\D/g, '') }))} />
-                </div>
-              )}
-
-              {customer.paymentMethod === 'stripe' && stripeActive && (
-                <div className="payment-details-box">
-                  <input required placeholder="Kortnummer (16 siffer)" maxLength={16} value={customer.cardNumber} onChange={(e) => setCustomer(c => ({ ...c, cardNumber: e.target.value.replace(/\D/g, '') }))} />
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    <input required placeholder="MM/ÅÅ" maxLength={5} value={customer.cardExpiry} onChange={(e) => setCustomer(c => ({ ...c, cardExpiry: e.target.value }))} />
-                    <input required placeholder="CVC" maxLength={3} value={customer.cardCvc} onChange={(e) => setCustomer(c => ({ ...c, cardCvc: e.target.value.replace(/\D/g, '') }))} />
-                  </div>
+              {(customer.paymentMethod === 'stripe' || customer.paymentMethod === 'vipps') && (stripeActive || vippsActive) && (
+                <div className="payment-details-box payment-safe-note">
+                  <p style={{ margin: 0 }}>
+                    🔒 Du sendes trygt videre til Stripe Checkout hvor du betaler med Kort, Vipps eller Klarna.
+                  </p>
                 </div>
               )}
 
@@ -1708,13 +2007,19 @@ function CartDrawer({
               )}
 
               <button className="btn btn-mint btn-wide" type="submit" disabled={busy}>
-                {busy ? 'Behandler betaling...' : customer.paymentMethod === 'vipps' ? 'Betal med Vipps' : customer.paymentMethod === 'stripe' ? 'Betal med Kort' : 'Send bestilling'}
+                {busy
+                  ? 'Behandler betaling...'
+                  : customer.paymentMethod === 'vipps'
+                    ? 'Gå til betaling (Vipps)'
+                    : customer.paymentMethod === 'stripe'
+                      ? 'Gå til trygg betaling'
+                      : 'Send bestilling'}
               </button>
             </form>
             <a className="cart-mail-link" href={mailHref}>
               Send handlekurv på e-post i stedet
             </a>
-            <p className="cart-note">Bestillingen lagres i webadmin. Betaling kan kobles på senere.</p>
+            <p className="cart-note">Trygg handel hos Vaskmedmeg AS.</p>
           </>
         )}
       </div>
@@ -1807,7 +2112,7 @@ function SiteFooter({ company, contact }) {
    Custom Presentation Pages (Clean Mama inspired Warm Aesthetics)
 ----------------------------------------------------------------------------- */
 
-function ProductDetailPage({ productId, products, onAdd, onBack }) {
+function ProductDetailPage({ productId, products, onAdd, onBack, activePromotions = [] }) {
   const product = products.find((p) => p.id === productId);
   const [qty, setQty] = useState(1);
   const [selectedOption, setSelectedOption] = useState('');
@@ -1816,6 +2121,15 @@ function ProductDetailPage({ productId, products, onAdd, onBack }) {
     setSelectedOption(product?.options?.[0] || '');
     setQty(1);
   }, [product]);
+
+  useEffect(() => {
+    if (!product?.id) return;
+    recordShopEvent('product_view', {
+      productId: product.id,
+      title: product.title,
+      category: product.category || '',
+    });
+  }, [product?.id]);
 
   if (!product) {
     return (
@@ -1827,6 +2141,11 @@ function ProductDetailPage({ productId, products, onAdd, onBack }) {
       </div>
     );
   }
+
+  const promo = getProductPromoPrice(product, activePromotions);
+  const displayPrice = promo ? promo.formattedDiscounted : product.price;
+  const displayCompare = promo ? promo.formattedOriginal : product.compareAt;
+  const displayBadge = promo ? `⚡ ${promo.badge}` : product.badge;
 
   function handleAddToCart() {
     onAdd({
@@ -1852,9 +2171,9 @@ function ProductDetailPage({ productId, products, onAdd, onBack }) {
           <p className="subtitle">{product.subtitle}</p>
 
           <div className="price-row">
-            <span className="sale-price">{product.price}</span>
-            {product.compareAt && <span className="compare-price">{product.compareAt}</span>}
-            {product.badge && <span className="sale-badge">{product.badge}</span>}
+            <span className="sale-price">{displayPrice}</span>
+            {displayCompare && <span className="compare-price">{displayCompare}</span>}
+            {displayBadge && <span className={`sale-badge ${promo ? 'is-promo' : ''}`}>{displayBadge}</span>}
           </div>
 
           <p className="tax-note">Inkludert mva. Frakt beregnes ved kassen.</p>

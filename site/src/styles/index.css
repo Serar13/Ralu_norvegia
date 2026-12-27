@@ -3025,3 +3025,223 @@ main {
   from { transform: scale(0.94); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
+
+/* ── Live Happy Hour / Promo Announcement Banner ──────────────────────── */
+.promo-banner {
+  width: 100%;
+  padding: 10px 0;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.promo-banner.is-live {
+  background: linear-gradient(90deg, #23767b 0%, #4f8a7d 55%, #6b8f71 100%);
+  color: #ffffff;
+}
+
+.promo-banner.is-upcoming {
+  background: var(--mint-soft);
+  color: var(--navy);
+  border-bottom: 1px solid var(--line);
+}
+
+.promo-banner-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  text-align: center;
+}
+
+.promo-banner-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.promo-banner-text {
+  font-weight: 500;
+}
+
+.promo-banner-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 0.84rem;
+}
+
+.promo-banner-timer strong,
+.promo-banner-countdown-inline {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* ── Product Promo Badges & Discounted Prices ─────────────────────────── */
+.product-card .card-badge.card-badge-promo,
+.sale-badge.is-promo {
+  background: linear-gradient(135deg, #23767b, #6b8f71);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.card-price strong.card-price-promo {
+  color: #23767b;
+}
+
+/* ── Cart Free Shipping Progress Bar ──────────────────────────────────── */
+.free-ship-banner {
+  background: var(--mint-pale);
+  border: 1px solid #cce7db;
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+
+.free-ship-banner.is-unlocked {
+  background: #e6f6ee;
+  border-color: #92cda9;
+}
+
+.free-ship-text {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--navy);
+  margin: 0 0 8px;
+}
+
+.free-ship-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #dcece4;
+  overflow: hidden;
+}
+
+.free-ship-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #72c0b3, #23767b);
+  transition: width 0.3s ease;
+}
+
+/* ── Cart Discount Code Input & Price Breakdown ───────────────────────── */
+.cart-promo-box {
+  margin: 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cart-promo-form {
+  display: flex;
+  gap: 8px;
+}
+
+.cart-promo-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cart-promo-form input:focus {
+  outline: none;
+  border-color: #72c0b3;
+  box-shadow: 0 0 0 3px rgba(114, 192, 179, 0.22);
+}
+
+.cart-promo-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e6f6ee;
+  border: 1px solid #92cda9;
+  color: #1c6b4d;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.cart-promo-chip button {
+  background: none;
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  opacity: 0.75;
+}
+
+.cart-promo-chip button:hover {
+  opacity: 1;
+}
+
+.cart-promo-error {
+  margin: 0;
+  font-size: 0.83rem;
+  color: var(--coral);
+  font-weight: 500;
+}
+
+.cart-breakdown {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cart-breakdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.cart-breakdown-row.is-discount {
+  color: #1f7a53;
+  font-weight: 600;
+}
+
+.cart-breakdown-row .is-free-ship {
+  color: #1f7a53;
+  font-weight: 600;
+}
+
+.cart-breakdown .cart-total {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.payment-safe-note {
+  background: var(--mint-pale);
+  border-color: #cce7db;
+  color: var(--navy);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}

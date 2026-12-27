@@ -6,6 +6,8 @@ import ShopDashboard from './pages/ShopDashboard.jsx';
 import AppDashboard from './pages/Dashboard.jsx';
 import Products from './pages/Products.jsx';
 import Orders from './pages/Orders.jsx';
+import Customers from './pages/Customers.jsx';
+import Discounts from './pages/Discounts.jsx';
 import Users from './pages/Users.jsx';
 import TaskTemplates from './pages/TaskTemplates.jsx';
 import Rooms from './pages/Rooms.jsx';
@@ -30,6 +32,8 @@ export default function App() {
         <Route index element={<ShopDashboard />} />
         <Route path="/products" element={<Products />} />
         <Route path="/orders" element={<Orders />} />
+        <Route path="/customers" element={<Customers />} />
+        <Route path="/discounts" element={<Discounts />} />
         <Route path="/app" element={<AppDashboard />} />
         <Route path="/users" element={<Users />} />
         <Route path="/templates" element={<TaskTemplates />} />

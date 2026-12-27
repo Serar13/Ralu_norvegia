@@ -42,6 +42,12 @@
       "codebase": "newsletter",
       "runtime": "nodejs22",
       "ignore": ["node_modules", ".git", "*.test.js", "scripts", "README.md", "firebase-debug.log"]
+    },
+    {
+      "source": "shop-functions",
+      "codebase": "shop",
+      "runtime": "nodejs22",
+      "ignore": ["node_modules", ".git", "*.test.js", "README.md", "firebase-debug.log"]
     }
   ],
   "hosting": [

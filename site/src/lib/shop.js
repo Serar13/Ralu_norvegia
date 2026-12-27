@@ -99,11 +99,98 @@ export async function createShopOrder({ customer, items, total }) {
   return ref.id;
 }
 
+const SESSION_ID_KEY = 'vmm_shop_sid';
+const TRAFFIC_SOURCE_KEY = 'vmm_shop_source';
+
+function getSessionId() {
+  try {
+    let sid = window.sessionStorage.getItem(SESSION_ID_KEY);
+    if (!sid) {
+      sid =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      window.sessionStorage.setItem(SESSION_ID_KEY, sid);
+    }
+    return sid;
+  } catch {
+    return `s_${Date.now().toString(36)}`;
+  }
+}
+
+function classifyTrafficSource(raw) {
+  const value = String(raw || '').toLowerCase();
+  if (!value) return 'direct';
+  if (value.includes('instagram') || value === 'ig' || value.includes('l.instagram')) return 'instagram';
+  if (value.includes('facebook') || value === 'fb' || value.includes('fbclid') || value.includes('m.facebook')) return 'facebook';
+  if (value.includes('google') || value.includes('gclid')) return 'google';
+  return 'other';
+}
+
+function getTrafficSource() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const utmSource = params.get('utm_source');
+    if (utmSource) {
+      const classified = classifyTrafficSource(utmSource);
+      window.sessionStorage.setItem(TRAFFIC_SOURCE_KEY, classified);
+      return classified;
+    }
+    if (params.has('fbclid')) {
+      window.sessionStorage.setItem(TRAFFIC_SOURCE_KEY, 'facebook');
+      return 'facebook';
+    }
+    if (params.has('gclid')) {
+      window.sessionStorage.setItem(TRAFFIC_SOURCE_KEY, 'google');
+      return 'google';
+    }
+
+    const cached = window.sessionStorage.getItem(TRAFFIC_SOURCE_KEY);
+    if (cached) return cached;
+
+    const referrer = document.referrer || '';
+    let detected = 'direct';
+    if (referrer) {
+      try {
+        const refHost = new URL(referrer).hostname;
+        if (refHost && refHost !== window.location.hostname) {
+          detected = classifyTrafficSource(refHost);
+        }
+      } catch {
+        detected = 'other';
+      }
+    }
+    window.sessionStorage.setItem(TRAFFIC_SOURCE_KEY, detected);
+    return detected;
+  } catch {
+    return 'direct';
+  }
+}
+
+function getDeviceType() {
+  try {
+    if (window.innerWidth <= 768) return 'mobile';
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) return 'mobile';
+    return 'desktop';
+  } catch {
+    return 'desktop';
+  }
+}
+
 export async function recordShopEvent(type, data = {}) {
   try {
+    const sid = getSessionId();
+    const trafficSource = getTrafficSource();
+    const device = getDeviceType();
+
     await addDoc(collection(db, 'shopEvents'), {
       type,
-      data,
+      data: {
+        ...data,
+        sid,
+        source: trafficSource,
+        device,
+      },
       source: 'site',
       createdAt: serverTimestamp(),
     });

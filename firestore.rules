@@ -130,5 +130,13 @@ service cloud.firestore {
       allow create: if isValidShopEvent();
       allow read, update, delete: if isAdmin();
     }
+
+    // ---- Discounts & promotions -------------------------------------------
+    // Contains both automatic promotions and private discount codes.
+    // Only admins read/write directly; public users access promotions and
+    // validate codes exclusively via the server-side shopApi Cloud Function.
+    match /discounts/{id} {
+      allow read, write: if isAdmin();
+    }
   }
 }

@@ -56,7 +56,9 @@ app/build/
 /keyPushiOS/
 /functions_main/
 
-# Firebase deployment cache and local newsletter secrets
+# Firebase deployment cache and local function secrets
 /.firebase/
 /newsletter-functions/.env*
 /newsletter-functions/.secret.local
+/shop-functions/.env*
+/shop-functions/.secret.local
