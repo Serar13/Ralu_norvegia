@@ -1124,6 +1124,64 @@ button, input, select {
   animation: fadeSlideIn 0.25s ease;
 }
 
+.title-card-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: linear-gradient(135deg, #eef6f2 0%, #ffffff 50%, #e4f3ec 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px;
+  animation: fadeIn 0.4s ease;
+}
+
+.title-card-box {
+  max-width: 720px;
+}
+
+.title-card-box img {
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  box-shadow: var(--shadow-md);
+  margin-bottom: 18px;
+}
+
+.title-card-box h1 {
+  font-family: 'Lora', serif;
+  font-size: 2.6rem;
+  margin: 10px 0 12px;
+  color: var(--ink);
+  line-height: 1.15;
+}
+
+.title-card-box p {
+  font-size: 1.12rem;
+  color: var(--ink-soft);
+  margin: 0 0 22px;
+  line-height: 1.55;
+}
+
+.title-card-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.title-card-pills span {
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--teal);
+  font-weight: 700;
+  font-size: 0.86rem;
+  padding: 7px 14px;
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+}
+
 @media (max-width: 960px) {
   .products-grid, .discount-cards { grid-template-columns: repeat(2, 1fr); }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }

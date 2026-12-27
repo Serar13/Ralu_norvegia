@@ -479,7 +479,7 @@ export default function AdminView({
                       </div>
                     </div>
 
-                    <button className="btn btn-ghost btn-sm" style={{ width: '100%', marginBottom: 14 }} onClick={() => setPrintPreview((p) => !p)}>
+                    <button className="btn btn-ghost btn-sm" data-tour="packing-slip-btn" style={{ width: '100%', marginBottom: 14 }} onClick={() => setPrintPreview((p) => !p)}>
                       <Printer size={14} /> {printPreview ? 'Skjul pakkseddel' : 'Forhåndsvis pakkseddel'}
                     </button>
 

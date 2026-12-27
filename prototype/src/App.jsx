@@ -65,6 +65,7 @@ export default function App() {
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [toast, setToast] = useState('');
+  const [titleCard, setTitleCard] = useState(null); // { eyebrow, title, subtitle, pills }
 
   // Tour / Animation engine
   const [activeScenario, setActiveScenario] = useState(initialScene || (videoMode ? 'full' : 'free'));
@@ -267,15 +268,22 @@ export default function App() {
         setOrderPlaced(null);
         setAppliedCode('');
         setCodeInput('');
-        if (!(await step('shopBanner', null, 1800))) return false;
-        if (!(await step('shopAdd1', () => moveAndClick('add-universalstein', runId, 900), 900))) return false;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!(await step('shopBanner', null, 3400))) return false;
+        if (!(await step('shopAdd1', () => moveAndClick('add-universalstein', runId, 1600), 1600))) return false;
         setCartOpen(false);
-        await wait(350);
-        if (!(await step('shopAdd2', () => moveAndClick('add-startsett', runId, 900), 1000))) return false;
-        setCodeInput('VELKOMMEN10');
-        await wait(300);
-        if (!(await step('shopCode', () => moveAndClick('apply-code', runId, 900), 1100))) return false;
-        if (!(await step('shopCheckout', () => moveAndClick('checkout-submit', runId, 1200), 1500))) return false;
+        await wait(650);
+        if (!(await step('shopAdd2', () => moveAndClick('add-startsett', runId, 1600), 1800))) return false;
+        // Type VELKOMMEN10 letter-by-letter so viewer can read it clearly
+        const codeStr = 'VELKOMMEN10';
+        for (let i = 1; i <= codeStr.length; i += 1) {
+          if (!alive()) return false;
+          setCodeInput(codeStr.slice(0, i));
+          await wait(95);
+        }
+        await wait(450);
+        if (!(await step('shopCode', () => moveAndClick('apply-code', runId, 1800), 2000))) return false;
+        if (!(await step('shopCheckout', () => moveAndClick('checkout-submit', runId, 2400), 2600))) return false;
         setCartOpen(false);
         return alive();
       };
@@ -286,10 +294,12 @@ export default function App() {
         setSelectedOrderId(null);
         setSelectedCustomerId(null);
         setPeriod('30d');
-        if (!(await step('adminOverview', null, 2000))) return false;
-        if (!(await step('adminRange', () => moveAndClick('period-7d', runId, 1100), 800))) return false;
-        if (!(await moveAndClick('period-90d', runId, 1200))) return false;
-        if (!(await step('adminHeatmap', () => moveAndClick('heatmap-card', runId, 1000), 1500))) return false;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!(await step('adminOverview', null, 3800))) return false;
+        if (!(await step('adminRange', () => moveAndClick('period-7d', runId, 2000), 1800))) return false;
+        if (!(await moveAndClick('period-90d', runId, 2200))) return false;
+        if (!(await moveAndClick('period-30d', runId, 1600))) return false;
+        if (!(await step('adminHeatmap', () => moveAndClick('heatmap-card', runId, 2200), 2800))) return false;
         return alive();
       };
 
@@ -298,8 +308,9 @@ export default function App() {
         setAdminSub('discounts');
         setSelectedOrderId(null);
         setSelectedCustomerId(null);
-        if (!(await step('adminDiscounts', null, 1700))) return false;
-        if (!(await step('adminToggle', () => moveAndClick('preset-weekend', runId, 1200), 1500))) return false;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!(await step('adminDiscounts', null, 3400))) return false;
+        if (!(await step('adminToggle', () => moveAndClick('preset-weekend', runId, 2200), 2600))) return false;
         return alive();
       };
 
@@ -308,32 +319,57 @@ export default function App() {
         setAdminSub('orders');
         setSelectedOrderId(null);
         setSelectedCustomerId(null);
-        if (!(await step('adminOrders', () => moveAndClick('first-order-row', runId, 1100), 1100))) return false;
-        if (!(await step('adminShip', () => moveAndClick('mark-sent-btn', runId, 1100), 1100))) return false;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!(await step('adminOrders', () => moveAndClick('first-order-row', runId, 2200), 2000))) return false;
+        if (!(await step('adminShip', () => moveAndClick('mark-sent-btn', runId, 1800), 1600))) return false;
+        if (!(await moveAndClick('packing-slip-btn', runId, 2400))) return false;
         setSelectedOrderId(null);
-        await wait(350);
-        if (!(await step('adminCustomers', () => moveAndClick('admin-nav-customers', runId, 900), 900))) return false;
-        if (!(await moveAndClick('first-customer-row', runId, 1500))) return false;
+        await wait(600);
+        if (!(await step('adminCustomers', () => moveAndClick('admin-nav-customers', runId, 1800), 1600))) return false;
+        if (!(await moveAndClick('first-customer-row', runId, 3000))) return false;
         setSelectedCustomerId(null);
         return alive();
       };
 
       const doSynergyScenario = async () => {
         setTab('synergy');
-        if (!(await step('synergyIntro', null, 1800))) return false;
-        if (!(await step('synergyCheck', () => moveAndClick('app-task-t2', runId, 900), 900))) return false;
-        if (!(await moveAndClick('app-task-t3', runId, 1100))) return false;
-        if (!(await step('synergyDone', null, 2200))) return false;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!(await step('synergyIntro', null, 3200))) return false;
+        if (!(await step('synergyCheck', () => moveAndClick('app-task-t2', runId, 1400), 1200))) return false;
+        if (!(await moveAndClick('app-task-t3', runId, 1600))) return false;
+        if (!(await moveAndClick('app-task-t4', runId, 1800))) return false;
+        if (!(await step('synergyDone', () => moveAndClick('app-buy-btn', runId, 2200), 2400))) return false;
+        setCartOpen(false);
         return alive();
       };
 
       if (scenarioName === 'full') {
-        if (!(await step('intro', () => setTab('store'), 1600))) return;
+        setTitleCard({
+          eyebrow: 'Vaskmedmeg 2.0 • Komplett Plattform',
+          title: 'Nettbutikk, Web Admin & Mobilapp i én løsning',
+          subtitle: 'Bygget spesielt for @vaskmedmeg — med Shopify+ statistikk, Happy Hour, rabattkoder, Vipps/Klarna og direkte app-integrasjon.',
+          pills: ['🛍️ Nettbutikk + Happy Hour', '📊 Shopify+ Statistikk', '⚡ Rabattkoder', '📱 Mobilapp-synk'],
+        });
+        await wait(3800);
+        if (!alive()) return;
+        setTitleCard(null);
+        if (!(await step('intro', () => setTab('store'), 2200))) return;
         if (!(await doStoreScenario())) return;
         if (!(await doAnalyticsScenario())) return;
         if (!(await doDiscountsScenario())) return;
         if (!(await doOrdersCustomersScenario())) return;
         if (!(await doSynergyScenario())) return;
+        setCaptionKey('');
+        setCursorVisible(false);
+        setTitleCard({
+          eyebrow: 'Klar til bruk i dag',
+          title: 'Én plattform. Null Shopify-abonnement.',
+          subtitle: 'Full kontroll på nettbutikk, statistikk, kampanjer, ordrer, kunder, nyhetsbrev og mobilapp.',
+          pills: ['✓ Vipps, Kort & Klarna', '✓ Posten / Bring sporing', '✓ Live Happy Hour', '✓ 100% tilpasset Vaskmedmeg'],
+        });
+        await wait(4400);
+        if (!alive()) return;
+        setTitleCard(null);
       } else if (scenarioName === 's1') {
         await doStoreScenario();
       } else if (scenarioName === 's2') {
@@ -499,6 +535,24 @@ export default function App() {
           >
             <Hand size={13} style={{ verticalAlign: -2 }} /> {text.scenarios.free}
           </button>
+        </div>
+      )}
+
+      {titleCard && (
+        <div className="title-card-overlay">
+          <div className="title-card-box">
+            <img src="/logo.png" alt="Vaskmedmeg" />
+            <div>
+              <span className="eyebrow">{titleCard.eyebrow}</span>
+            </div>
+            <h1>{titleCard.title}</h1>
+            <p>{titleCard.subtitle}</p>
+            <div className="title-card-pills">
+              {titleCard.pills.map((p) => (
+                <span key={p}>{p}</span>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
