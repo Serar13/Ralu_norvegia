@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useI18n } from '../context/I18nContext.jsx';
 import { Logout } from './Icons.jsx';
 
 // Gate for admin-only routes. Three outcomes:
@@ -8,13 +9,14 @@ import { Logout } from './Icons.jsx';
 //  3. signed in but not an admin        -> "access denied" screen
 export default function ProtectedRoute({ children }) {
   const { user, isAdmin, loading, signOut } = useAuth();
+  const { t } = useI18n();
 
   if (loading) {
     return (
       <div className="center-state" style={{ minHeight: '100vh' }}>
         <div>
           <div className="spinner" />
-          <p>Verifiserer tilgang…</p>
+          <p>{t('protected.checkingAccess')}</p>
         </div>
       </div>
     );
@@ -27,14 +29,12 @@ export default function ProtectedRoute({ children }) {
       <div className="login-wrap">
         <div className="login-card" style={{ textAlign: 'center' }}>
           <div className="empty-emoji">🔒</div>
-          <h1>Ingen admin-tilgang</h1>
+          <h1>{t('protected.noAdminTitle')}</h1>
           <p className="sub">
-            Kontoen <strong>{user.email}</strong> er logget inn, men har ikke
-            admin-rettigheter. Be en administrator om å sette{' '}
-            <code>role: "admin"</code> på brukerdokumentet ditt.
+            {t('protected.noAdminBody', { email: user.email })}
           </p>
           <button className="btn btn-ghost" onClick={signOut} style={{ width: '100%' }}>
-            <Logout width={18} height={18} /> Logg ut
+            <Logout width={18} height={18} /> {t('layout.logout')}
           </button>
         </div>
       </div>

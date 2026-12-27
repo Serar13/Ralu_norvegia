@@ -1,190 +1,150 @@
-// =============================================================================
-// Ralu Norvegia — single source of truth for all business copy on the site.
-// =============================================================================
-// EDIT THIS FILE to plug in the real values from vaskmedmeg.no. Everything the
-// visitor reads (company info, contact details, services, prices, reviews) is
-// here so nobody has to touch the React components.
-//
-// ⚠️  Values marked `TODO:` are placeholders — replace them with the real data
-//     (prices, phone, e-mail, org.nr, reviews) before going live.
-// =============================================================================
+// Public website content for vaskmedmeg.no.
+// Keep business data here so the UI can later be wired to Firestore/webadmin
+// without rewriting the storefront components.
+import { DEFAULT_SHOP_PRODUCTS } from '../../shared/shopCatalog.js';
+
+const cdn = 'https://vaskmedmeg.no/cdn/shop';
+
+function formatKr(value) {
+  return `${Number(value ?? 0).toLocaleString('nb-NO', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} kr`;
+}
+
 export const company = {
   name: 'vaskmedmeg',
+  legalName: 'VASKMEDMEG AS',
   tagline: 'veien til et rent hjem',
-  heroTitle: 'Gjør husvasken til en lek — med appen og utstyret som funker',
+  announcement: 'Med riktige produkter og utstyr merker du forskjell med en gang!',
+  orgNr: '926 839 640',
+  area: 'Norge',
+  heroTitle: 'Den enkle veien til et rent hjem',
   heroLead:
-    'Få kontroll på husvasken med Vaskmedmeg-appen, smarte rutiner og profesjonelle ' +
-    'mikrofiberkluter og renholdsutstyr fra nettbutikken vår.',
-  area: 'Hele Norge',
-  orgNr: '927 671 289 MVA', // Vaskmedmeg AS Org Nr
+    'Smarte rutiner, gode vaskeråd og produkter jeg bruker selv. Jeg hjelper deg til et rent hjem, litt om gangen.',
 };
 
 export const contact = {
-  phone: '+47 900 00 000',
-  phoneHref: 'tel:+4790000000',
+  phone: '0047 45448281',
+  phoneHref: 'tel:+4745448281',
   email: 'ralu@vaskmedmeg.no',
-  address: 'Norge',
+  address: 'Leirdalen 2B, 4619 Mosby, Norge',
   instagram: 'https://www.instagram.com/vaskmedmeg/',
-  facebook: 'https://www.facebook.com/vaskmedmeg/',
 };
 
-// Trust signals shown in the strip under the hero.
-export const trustPoints = [
-  { icon: '📱', label: 'Smart mobilapp' },
-  { icon: '🌿', label: 'Renhold uten kjemikalier' },
-  { icon: '🛍️', label: 'Profesjonelt utstyr i nettbutikken' },
-  { icon: '✨', label: '15 års erfaring fra bransjen' },
+export const navItems = [
+  { label: 'Start her!', href: '#start' },
+  { label: 'Butikk', href: '#butikk' },
+  { label: 'Gratis ressurser', href: '#ressurser' },
+  { label: 'Vaskebloggen', href: '#blogg' },
+  { label: 'Om meg', href: '#om' },
+  { label: 'Kontakt', href: '#kontakt' },
 ];
 
-export const stats = [
-  { value: '50 000+', label: 'Følgere på sosiale medier' },
-  { value: '4.8★', label: 'App store vurdering' },
-  { value: '15 år', label: 'Erfaring i renhold' },
-  { value: '100%', label: 'Ren glede' },
-];
-
-// Core areas of the website.
-export const services = [
-  {
-    id: 'app',
-    icon: '📱',
-    name: 'Vaskmedmeg Appen',
-    price: 'Prøv gratis i dag',
-    text:
-      'Organiser husvasken med ukentlige vaskeplaner, streaks, poeng og rom-for-rom ' +
-      'instruksjoner. Inviter hele familien til å bidra.',
-    points: ['Smarte ukentlige planer', 'Streaks og poeng', 'Familiedeling'],
-    featured: true,
-  },
-  {
-    id: 'butikk',
-    icon: '🛍️',
-    name: 'Nettbutikk',
-    price: 'Se alle produkter',
-    text:
-      'Høykvalitets mikrofiberkluter med ekstrem skure- og absorpsjonsevne, mopper, ' +
-      'vindusutstyr og profesjonelle renholdsprodukter.',
-    points: ['Kluter for alle overflater', 'Ergonomiske moppesett', 'Rask levering'],
-  },
-  {
-    id: 'planer',
-    icon: '📝',
-    name: 'Gratis vaskeplaner',
-    price: '0 kr — Last ned',
-    text:
-      'Få tilgang til våre populære vaskeplaner og sjekklister for kjøkken, bad, stue ' +
-      'og soverom. Perfekt til å printe ut.',
-    points: ['Enkelt å printe ut', 'Klare sjekklister', '5 Startvaner-guide'],
-  },
-];
-
-// Pricing plans for the App, Resources, and Shop Starter Pack.
-export const pricing = {
-  note:
-    'Appen kan lastes ned gratis på Google Play og App Store. Premium abonnement gir tilgang til avanserte delingsfunksjoner.',
-  plans: [
-    {
-      id: 'free',
-      name: 'Gratis vaskeplaner',
-      price: '0',
-      unit: 'kr / evig',
-      tagline: 'For alle',
-      includes: [
-        'Printbare sjekklister',
-        'Ukentlig vaskeplan (PDF)',
-        'Gode vasketips på e-post',
-        'Ingen binding',
-      ],
-      cta: 'Last ned gratis',
-    },
-    {
-      id: 'app-premium',
-      name: 'Vaskmedmeg App (Premium)',
-      price: '49',
-      unit: 'kr / mnd',
-      tagline: 'Mest populær',
-      featured: true,
-      includes: [
-        'Smarte interaktive sjekklister',
-        'Daglige og ukentlige rutiner',
-        'Streaks, poeng og statistikk',
-        'Familiedeling (hele husstanden)',
-        'Ubegrenset antall rom',
-      ],
-      cta: 'Last ned appen',
-    },
-    {
-      id: 'starter-pack',
-      name: 'Nettbutikk Startpakke',
-      price: '899',
-      unit: 'kr / engang',
-      tagline: 'Fysiske produkter',
-      includes: [
-        'Boken «Vask med meg» av Raluca',
-        'Pakke med premium mikrofiberkluter',
-        'Ergonomisk gulvmopp og stativ',
-        'Vindusskrape og nal',
-        'Gratis frakt inkludert',
-      ],
-      cta: 'Gå til nettbutikk',
-    },
-  ],
+export const hero = {
+  image: '/images/home-kitchen-v2.jpg',
+  mobileImage: '/images/home-kitchen-mobile-v2.jpg',
+  cta: 'Start med gode vaner',
+  secondaryCta: 'Se produktene',
 };
 
-export const steps = [
+export const products = DEFAULT_SHOP_PRODUCTS.map((product) => ({
+  ...product,
+  price: formatKr(product.price),
+  priceValue: Number(product.price ?? 0),
+  compareAt: product.compareAt > product.price ? formatKr(product.compareAt) : '',
+  compareAtValue: product.compareAt > 0 ? Number(product.compareAt) : null,
+}));
+
+export const featuredProduct = products.find((product) => product.featured) ?? products[0];
+
+export const resources = [
   {
-    icon: '📱',
-    title: 'Last ned appen',
-    text: 'Finn Vaskmedmeg i App Store eller Google Play og sett opp profilene til din husstand.',
+    title: 'Månedelige sjekklister',
+    type: 'Gratis PDF',
+    image: `${cdn}/files/Sjekklister.jpg?v=1741983709&width=720`,
+    text: 'Fokusomrader for kjokken, bad, soverom, stue, garderobe og mer.',
   },
   {
-    icon: '🧹',
-    title: 'Velg riktig utstyr',
-    text: 'Bruk våre profesjonelle mikrofiberkluter og moppesett for et raskere og renere resultat uten kjemikalier.',
+    title: 'Ukentlig vaskeplan',
+    type: 'Gratis plan',
+    image: `${cdn}/articles/ukentlig_plan.jpg?v=1780937736&width=720`,
+    text: 'En enkel ukeplan som holder hverdagen i gang uten skippertak.',
   },
   {
-    icon: '✨',
-    title: 'Nyt et rent hjem',
-    text: 'Følg rutinene i appen trinn for trinn, hold streaks i gang, og få full kontroll over husarbeidet.',
+    title: 'Startvaner',
+    type: 'Guide',
+    image: `${cdn}/articles/IMG_0858.jpg?v=1780937633&width=720`,
+    text: 'Små rutiner som gjør huset enklere å holde rent hver dag.',
   },
 ];
 
-export const testimonials = [
+export const blogPosts = [
   {
-    name: 'Julie S.',
-    area: 'Oslo',
-    rating: 5,
-    text:
-      'Helt fantastiske mikrofiberkluter! Sammen med appen har husvasken endelig blitt ' +
-      'en lek som hele familien bidrar til hver uke.',
+    title: 'Sengen din - slik holder du den ren og frisk',
+    date: '8. juni 2026',
+    image: `${cdn}/articles/evening-light-on-the-windows.png?v=1780947249&width=720`,
+    excerpt:
+      'Slik vasker og vedlikeholder du madrass, sengestamme og sengetøy på en enkel og realistisk måte.',
+    href: '/blogs/vaskerutiner/sengen-din-slik-holder-du-den-ren-og-frisk-%F0%9F%9B%8F%EF%B8%8F',
   },
   {
-    name: 'Andreas K.',
-    area: 'Bergen',
-    rating: 5,
-    text:
-      'Boken «Vask med meg» ga meg så mange gode tips, og appen gjør det superenkelt ' +
-      'å holde oversikten over de daglige rutinene.',
+    title: 'Vaskefilosofien: Litt og ofte',
+    date: '8. mai 2026',
+    image: `${cdn}/articles/Raluca_1_ed2876ab-fb89-491f-812e-17c14e473761.jpg?v=1780947585&width=720`,
+    excerpt:
+      'Det er lettere å holde det rent enn å gjøre rent. Oppdag filosofien som endret hverdagen.',
+    href: '/blogs/vaskerutiner/vaskefilosofien-litt-og-ofte-slik-endret-det-livet-mitt',
   },
   {
-    name: 'Lene M.',
-    area: 'Trondheim',
-    rating: 5,
-    text:
-      'Kluten gjør rent kun ved bruk av vann, og barna elsker appen! De samler poeng ' +
-      'og prøver å slå streaken min hver dag.',
+    title: 'Vindusvask fiesta',
+    date: '16. mars 2026',
+    image: `${cdn}/articles/IMG_1986_914929e4-b825-46ad-9b31-21afca824389.jpg?v=1782726492&width=720`,
+    excerpt:
+      'Favorittmusikk, riktig klut og realistisk teknikk for blanke vinduer.',
+    href: '/blogs/vaskerutiner/vindusvask-fiesta',
   },
 ];
 
-// The mobile app showcase section.
-export const app = {
-  title: 'Vaskmedmeg appen',
+export const appPromo = {
+  title: 'Gode vaner, rett i lomma.',
   lead:
-    'Gjør husvasken til en lek og en god vane. Med appen får du fulle vaskeplaner ' +
-    'rom for rom, poeng, streaks og full oversikt over hvem som gjør hva.',
+    'Ta med deg vaskefilosofien inn i hverdagen. Med Vaskmedmeg App får du oversikt over hjemmet, én liten oppgave om gangen.',
+  appStoreUrl: 'https://apps.apple.com/app/id6754977872',
+  googlePlayUrl: 'https://play.google.com/store/apps/details?id=com.rares.vaskmedmeg',
   points: [
-    'Smarte ukentlige planer og daglige rutiner',
-    'Streaks og poeng som motiverer hele familien',
-    'Skreddersydde rom, oppgaver og instruksjoner',
+    'Ukentlige planer og daglige gjøremål',
+    'Poeng og streaks som motiverer familien',
+    'Rom-for-rom oversikt som passer vaskefilosofien',
+  ],
+  screens: [
+    { title: 'Ukeplan', image: '/today.jpg' },
+    { title: 'Daglige', image: '/daily.jpg' },
+    { title: 'Kalender', image: '/calendar.jpg' },
   ],
 };
+
+export const about = {
+  title: 'Møtt Ralu, din proff renholder!',
+  image: 'https://cdn.shopify.com/s/files/1/0549/6101/2952/files/Untitled_Website_1.jpg?v=1778163413',
+  paragraphs: [
+    'Jeg er Raluca, vaskedama bak @vaskmedmeg. Jeg har jobbet som renholder i over 15 år og har fagbrev i renhold.',
+    'Her deler jeg det som faktisk fungerer i virkeligheten: rutiner, planer, produkter og små vaner som gjør hverdagen lettere.',
+    'Målet mitt er enkelt: å være Norges beste ressurs for hjemmevask.',
+  ],
+};
+
+export const ecosystem = [
+  {
+    title: 'Butikk',
+    text: 'Produkter, pakker, varianter og lager kan styres fra webadmin når nettbutikkmodulen kobles på.',
+  },
+  {
+    title: 'Innhold',
+    text: 'Blogg, gratis ressurser og kampanjer bor kunne publiseres uten Shopify.',
+  },
+  {
+    title: 'App',
+    text: 'Appen blir en naturlig del av kundereisen, uten at vi endrer mobilappen uten avtale.',
+  },
+];

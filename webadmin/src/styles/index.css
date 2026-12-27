@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Ralu Norvegia — Admin dashboard design system
+   Vaskmedmeg — Admin dashboard design system
    Same Nordic palette as the landing site, tuned for a dense data UI.
    ========================================================================== */
 
@@ -794,6 +794,375 @@ table.data tbody tr:hover {
   margin-top: 20px;
 }
 
+/* ------------------------------ Shop admin ------------------------------- */
+.action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shop-stat-grid {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.shop-stat-grid .stat .stat-val {
+  font-size: 1.25rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.shop-dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.8fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.shop-filter-row {
+  margin-bottom: 20px;
+}
+
+.rank-list {
+  display: grid;
+  gap: 12px;
+}
+
+.rank-item {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed var(--line);
+}
+
+.rank-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.rank-item > span {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--sky-tint);
+  color: var(--teal-deep);
+  font-weight: 700;
+}
+
+.rank-item strong {
+  display: block;
+  font-size: 0.92rem;
+}
+
+.rank-item p {
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  margin-top: 2px;
+}
+
+.product-admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 18px;
+}
+
+.product-admin-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.product-admin-media {
+  height: 210px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.product-admin-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 18px;
+}
+
+.product-admin-media span {
+  color: var(--ink-faint);
+}
+
+.product-admin-body {
+  padding: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.product-admin-body h3 {
+  font-size: 1.08rem;
+  font-weight: 600;
+}
+
+.product-admin-body p {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.product-admin-price {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.product-admin-price strong {
+  font-size: 1.15rem;
+}
+
+.product-admin-price span {
+  color: var(--ink-faint);
+  text-decoration: line-through;
+}
+
+.product-admin-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.product-modal {
+  max-width: 860px;
+  max-height: min(88vh, 920px);
+  overflow: auto;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.form-grid.compact {
+  align-items: end;
+}
+
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 11px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.check-field input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--teal);
+}
+
+.order-list {
+  display: grid;
+  gap: 18px;
+}
+
+.order-card {
+  overflow: hidden;
+}
+
+.order-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 18px;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.order-head h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.order-head p {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
+.order-meta {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+
+.order-meta strong {
+  font-size: 1.2rem;
+}
+
+.order-meta span {
+  color: var(--ink-faint);
+  font-size: 0.82rem;
+}
+
+.order-lines {
+  display: grid;
+}
+
+.order-line {
+  display: grid;
+  grid-template-columns: 58px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.order-line img {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.order-line p {
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  margin-top: 2px;
+}
+
+.order-line > span {
+  font-weight: 600;
+}
+
+.order-note {
+  padding: 14px 22px 18px;
+  background: var(--surface-2);
+}
+
+.order-note strong {
+  font-size: 0.82rem;
+  color: var(--ink-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.order-note p {
+  margin-top: 4px;
+  color: var(--ink-soft);
+}
+
+.status-new {
+  background: rgba(114, 192, 179, 0.16);
+  color: var(--teal-deep);
+}
+
+.status-processing,
+.status-packed {
+  background: rgba(224, 164, 88, 0.18);
+  color: #8a5c10;
+}
+
+.status-sent {
+  background: rgba(79, 111, 82, 0.16);
+  color: var(--ok);
+}
+
+.status-cancelled {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.sidebar { overflow-y: auto; }
+.sidebar-language { display: grid; gap: 5px; margin-bottom: 12px; font-size: .8rem; }
+.sidebar-language .input { padding: 8px 10px; }
+.mobile-admin-nav { display: none; }
+.newsletter-admin { max-width: 1440px; margin-inline: auto; }
+.newsletter-admin button, .newsletter-admin .input, .newsletter-dialog button { border-radius: 6px; }
+.newsletter-page-head, .newsletter-editor-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; }
+.newsletter-connection { display: inline-flex; gap: 8px; align-items: center; color: #80600f; font-size: .875rem; }
+.newsletter-connection.is-ready { color: #235a41; }
+.newsletter-setup-notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid #d9c896; border-bottom: 1px solid #d9c896; color: #725619; font-size: .875rem; }
+.newsletter-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 24px 0; border-bottom: 1px solid var(--line); padding-bottom: 24px; }
+.newsletter-counts > div { display: grid; gap: 2px; padding: 0 24px; border-left: 1px solid var(--line); }
+.newsletter-counts > div:first-child { padding-left: 0; border: 0; }
+.newsletter-counts span { font-size: .875rem; color: var(--ink-soft); }
+.newsletter-counts strong { font-size: 2rem; font-weight: 500; }
+.newsletter-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 24px; }
+.newsletter-tabs button { font: inherit; font-size: .9rem; padding: 9px 16px; border: 1px solid transparent; background: transparent; color: var(--ink-soft); cursor: pointer; }
+.newsletter-tabs button.active { background: #e0ece3; border-color: #b6cbbb; color: #204f3a; }
+.newsletter-tabs button:focus-visible { outline: 2px solid #32664e; outline-offset: 2px; }
+.newsletter-admin .alert.success { background: #e0eee4; color: #24543a; border-color: #b6d2be; }
+.newsletter-workspace { display: grid; grid-template-columns: minmax(230px, .75fr) minmax(0, 2fr); gap: 32px; }
+.newsletter-campaign-list { min-width: 0; }
+.newsletter-campaign-row { display: grid; text-align: left; width: 100%; padding: 16px 12px; gap: 4px; background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.newsletter-campaign-row strong { overflow-wrap: anywhere; font-weight: 500; }
+.newsletter-campaign-row span, .newsletter-campaign-row small { font-size: .8rem; color: var(--ink-soft); }
+.newsletter-campaign-row.selected { background: #e4eee7; box-shadow: inset 3px 0 #31644e; }
+.newsletter-editor { border-left: 1px solid var(--line); padding-left: 32px; min-width: 0; }
+.newsletter-editor h2 { font-size: 1.2rem; font-weight: 500; }
+.newsletter-editor fieldset, .newsletter-config fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.newsletter-editor .input, .newsletter-config .input { background: white; font-size: .95rem; }
+.newsletter-message { resize: vertical; line-height: 1.6; min-height: 230px; }
+.newsletter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+.newsletter-quota { color: var(--ink-soft); font-size: .8rem; line-height: 1.6; margin-top: 18px; }
+.newsletter-empty { color: var(--ink-soft); padding-block: 24px; }
+.newsletter-report { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 12px; }
+.newsletter-report-stats { display: flex; flex-wrap: wrap; gap: 20px; }
+.newsletter-report-stats dt { font-size: .8rem; color: var(--ink-soft); }
+.newsletter-report-stats dd { margin: 4px 0 0; font-size: 1.2rem; }
+.newsletter-config { max-width: 850px; }
+.newsletter-secret-state { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--line); margin-bottom: 24px; padding-bottom: 20px; font-size: .9rem; }
+.newsletter-secret-state strong { color: #805912; font-weight: 500; }
+.newsletter-status-active { background: #dceee0; color: #1b583a; }
+.newsletter-status-pending { background: #fff0c9; color: #775600; }
+.newsletter-status-unsubscribed { background: #e8ebea; color: #5e6862; }
+.newsletter-subscriber-actions { margin-bottom: 20px; }
+.newsletter-admin .table td { overflow-wrap: anywhere; }
+.newsletter-dialog { border: 1px solid var(--line); border-radius: 8px; width: min(660px, calc(100% - 28px)); max-height: 90dvh; padding: 24px; color: var(--ink); box-shadow: var(--shadow); }
+.newsletter-dialog::backdrop { background: #10251ec2; }
+.newsletter-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.newsletter-dialog > header h2 { font-size: 1.2rem; }
+.newsletter-preview { padding: 24px; border-top: 1px solid var(--line); background: white; }
+.newsletter-preview > strong { color: #194b3d; font-size: 1.35rem; }
+.newsletter-preview h2 { font: 600 1.6rem/1.3 Arial, sans-serif; margin-block: 28px 20px; overflow-wrap: anywhere; }
+.newsletter-preview p { font: 400 1rem/1.7 Arial, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+.newsletter-preview footer { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: .8rem; line-height: 1.8; }
+@media (max-width: 1100px) {
+  .newsletter-workspace { grid-template-columns: minmax(180px, .7fr) minmax(0, 2fr); gap: 20px; }
+  .newsletter-editor { padding-left: 20px; }
+}
+@media (max-width: 900px) {
+  .topbar { height: auto; min-height: 120px; flex-shrink: 0; flex-wrap: wrap; gap: 12px; padding-block: 14px; }
+  .mobile-admin-nav { display: flex; gap: 8px; width: 100%; }
+  .mobile-admin-nav .input { min-width: 0; width: auto; flex: 1; padding-inline: 8px; font-size: .85rem; }
+  .mobile-admin-nav .icon-btn { flex: 0 0 36px; align-self: center; }
+}
+@media (max-width: 650px) {
+  .newsletter-workspace { grid-template-columns: minmax(0, 1fr); }
+  .newsletter-campaign-list { max-height: 260px; overflow-y: auto; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .newsletter-editor { border: 0; padding: 0; }
+  .newsletter-editor-heading { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
+  .newsletter-counts > div { padding-inline: 12px; }
+  .newsletter-counts span { font-size: .78rem; }
+  .newsletter-counts strong { font-size: 1.7rem; }
+  .newsletter-setup-notice { flex-direction: column; align-items: flex-start; }
+  .newsletter-tabs { flex-wrap: wrap; }
+  .newsletter-dialog { padding: 18px; }
+  .newsletter-preview { padding: 12px 0; }
+}
+
 /* ------------------------------ Responsive ------------------------------- */
 @media (max-width: 900px) {
   :root {
@@ -808,6 +1177,14 @@ table.data tbody tr:hover {
   .stat-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+  .shop-stat-grid,
+  .shop-dash-grid,
+  .order-head {
+    grid-template-columns: 1fr;
+  }
+  .order-meta {
+    justify-items: start;
+  }
   .content,
   .topbar {
     padding-left: 18px;
@@ -818,5 +1195,14 @@ table.data tbody tr:hover {
 @media (max-width: 560px) {
   .stat-grid {
     grid-template-columns: 1fr;
+  }
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .order-line {
+    grid-template-columns: 48px 1fr;
+  }
+  .order-line > span {
+    grid-column: 2;
   }
 }

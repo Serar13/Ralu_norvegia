@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { listUsers } from '../lib/api.js';
+import { useI18n } from '../context/I18nContext.jsx';
 import { Search, Flame, Refresh } from '../components/Icons.jsx';
 
-function fmtDate(ms) {
+function fmtDate(ms, locale) {
   if (!ms) return '—';
-  return new Date(ms).toLocaleDateString('nb-NO', {
+  return new Date(ms).toLocaleDateString(locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -12,6 +13,7 @@ function fmtDate(ms) {
 }
 
 export default function UsersPage() {
+  const { locale, t } = useI18n();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [users, setUsers] = useState([]);
@@ -23,7 +25,7 @@ export default function UsersPage() {
     try {
       setUsers(await listUsers());
     } catch (e) {
-      setError(e.message ?? 'Kunne ikke laste brukere.');
+      setError(e.message ?? t('users.loadError'));
     } finally {
       setLoading(false);
     }
@@ -55,21 +57,21 @@ export default function UsersPage() {
           <input
             className="input"
             style={{ paddingLeft: 38 }}
-            placeholder="Søk navn eller e-post…"
+            placeholder={t('common.searchNameEmail')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
         <button className="btn btn-ghost" onClick={load} disabled={loading}>
-          <Refresh width={18} height={18} /> Oppdater
+          <Refresh width={18} height={18} /> {t('common.refresh')}
         </button>
       </div>
 
       <div className="card">
         <div className="card-head">
           <div>
-            <h3>Alle brukere</h3>
-            <p>{filtered.length} bruker(e) · sortert etter streak</p>
+            <h3>{t('users.allUsers')}</h3>
+            <p>{t('users.sortedBy', { count: filtered.length })}</p>
           </div>
         </div>
 
@@ -77,7 +79,7 @@ export default function UsersPage() {
           <div className="center-state">
             <div>
               <div className="spinner" />
-              <p>Laster brukere…</p>
+              <p>{t('users.loading')}</p>
             </div>
           </div>
         ) : error ? (
@@ -88,7 +90,7 @@ export default function UsersPage() {
           <div className="center-state">
             <div>
               <div className="empty-emoji">🔍</div>
-              <p>Ingen brukere funnet.</p>
+              <p>{t('users.noneFound')}</p>
             </div>
           </div>
         ) : (
@@ -96,11 +98,11 @@ export default function UsersPage() {
             <table className="data">
               <thead>
                 <tr>
-                  <th>Bruker</th>
-                  <th>Rolle</th>
-                  <th>Streak</th>
-                  <th>Poeng</th>
-                  <th>Registrert</th>
+                  <th>{t('users.headers.user')}</th>
+                  <th>{t('users.headers.role')}</th>
+                  <th>{t('users.headers.streak')}</th>
+                  <th>{t('users.headers.points')}</th>
+                  <th>{t('users.headers.registered')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -117,7 +119,7 @@ export default function UsersPage() {
                     </td>
                     <td>
                       <span className={`badge ${u.role === 'admin' ? 'badge-admin' : 'badge-user'}`}>
-                        {u.role === 'admin' ? 'Admin' : 'Bruker'}
+                        {u.role === 'admin' ? t('users.roleAdmin') : t('users.roleUser')}
                       </span>
                     </td>
                     <td>
@@ -126,7 +128,7 @@ export default function UsersPage() {
                       </span>
                     </td>
                     <td>{u.points}</td>
-                    <td className="muted">{fmtDate(u.createdAtMillis)}</td>
+                    <td className="muted">{fmtDate(u.createdAtMillis, locale)}</td>
                   </tr>
                 ))}
               </tbody>

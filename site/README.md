@@ -1,79 +1,40 @@
-# Ralu Norvegia — Business site (`/site`)
+# Vaskmedmeg site (`/site`)
 
-The public **cleaning-services** website for **Ralu Norvegia** (premium renhold
-in Oslo og omegn). It sells the team's services — fast vaskehjelp, engangsvask,
-flyttevask, hovedrengjøring, kontorvask, vindusvask — with pricing, reviews and
-a booking form. The mobile app is featured as one supporting section, not the
-whole story. Built with **React + Vite**, styled to match the app (Kanit
-typography, pastel Nordic palette, soft rounded shapes).
+Public website for **Vaskmedmeg**. It is built as a storefront and content hub
+in the same visual language as the current Shopify site: mint announcement
+bars, navy text, simple product cards, free resources, blog posts, about/contact
+content and a section that promotes the mobile app.
 
-Deployed to the Firebase Hosting target **`site`** → `https://ralunorvegia.web.app`.
+The Flutter app is not edited from this package. The app promo on the site uses
+existing public screenshots and the local `PhoneMockup` component only.
 
-## ✏️ Editing the content — start here
+## Editing content
 
-**All business copy lives in [`src/content.js`](./src/content.js)** — company
-info, contact details, services, prices, testimonials and stats. Update that one
-file to plug in the real values; the components read from it. Values marked
-`TODO:` are placeholders (phone, e-mail, org.nr, prices, reviews) to replace
-before going live.
+Most visible copy and storefront data lives in [`src/content.js`](./src/content.js):
 
-Real photos go in [`public/images/`](./public/images/README.md) — drop them in
-and reference `/images/...`, or swap the hero `Illustration` for a photograph.
+- company, contact and navigation text
+- hero and featured product
+- product cards
+- free resources
+- blog cards
+- app promo copy
+- about/contact/ecosystem sections
 
-## Structure
-
-```
-site/
-├─ index.html            # entry HTML, loads Kanit from Google Fonts
-├─ vite.config.js        # build → dist/, vendor chunk splitting
-├─ .env.example          # Firebase web keys (copy to .env)
-├─ public/
-│  ├─ favicon.svg
-│  └─ images/            # drop real photos here
-└─ src/
-   ├─ main.jsx           # React root + optional Analytics init
-   ├─ content.js         # ← ALL editable business copy & prices
-   ├─ App.jsx            # section composition
-   ├─ firebase.js        # Firebase connection helper (env-driven)
-   ├─ styles/index.css   # design system (tokens + component styles)
-   └─ components/
-      ├─ Navbar.jsx  Hero.jsx  TrustBar.jsx  Services.jsx  Pricing.jsx
-      ├─ HowItWorks.jsx  Stats.jsx  AppSection.jsx  Testimonials.jsx
-      ├─ Contact.jsx  CTA.jsx  Footer.jsx
-      ├─ Illustration.jsx # hero vector art (swap for a photo)
-      ├─ PhoneMockup.jsx  # in-browser rendering of the app screen
-      └─ Icons.jsx        # inline SVG icons
-```
-
-## Booking form
-
-`Contact.jsx` composes a pre-filled `mailto:` to `contact.email` on submit — it
-works with **no backend**. Swap it for a Firestore write or a form service
-(Formspree, etc.) when you want submissions stored server-side.
+Styling lives in [`src/styles/index.css`](./src/styles/index.css). The page
+composition is in [`src/App.jsx`](./src/App.jsx).
 
 ## Local development
 
 ```bash
 cd site
-cp .env.example .env      # optional — firebase.js falls back to public keys
 npm install
-npm run dev               # http://localhost:5173
+npm run dev
 ```
 
 ## Build
 
 ```bash
-npm run build             # outputs to site/dist
-npm run preview           # serve the production build locally
+npm run build
 ```
 
-## Environment variables
-
-Vite only exposes vars prefixed with `VITE_`. See `.env.example`. The values are
-the **web** app credentials of the `ralunorvegia` Firebase project (mirrors
-`/lib/firebase_options.dart`). Web API keys are not secrets — access is governed
-by Firestore/Storage security rules — but keeping them in `.env` makes swapping
-environments trivial. `src/firebase.js` falls back to the public keys so the
-site builds even without a `.env` file.
-
-Deployment is documented in the repo-root [`WEB_DEPLOYMENT.md`](../WEB_DEPLOYMENT.md).
+The build outputs to `site/dist`.

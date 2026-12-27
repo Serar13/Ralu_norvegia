@@ -1,0 +1,35 @@
+// Default site settings shared between frontend (site) and admin dashboard (webadmin).
+export const DEFAULT_SITE_CONFIG = {
+  companyName: 'vaskmedmeg',
+  legalName: 'VASKMEDMEG AS',
+  tagline: 'veien til et rent hjem',
+  announcement: 'Med riktige produkter og utstyr merker du forskjell med en gang!',
+  orgNr: '926 839 640',
+  area: 'Norge',
+  heroTitle: 'Den enkle veien til et rent hjem',
+  heroLead: 'Jeg er Raluca - fagbrev i renhold med 15 års erfaring i yrket. Her får du kloke vaskeråd, smarte rutiner, produktanbefalinger og gratis inspirasjon som fungerer i virkeligheten.',
+  heroCta: 'Start med gode vaner',
+  heroSecondaryCta: 'Se produktene',
+  heroImage: 'https://vaskmedmeg.no/cdn/shop/files/5.jpg?v=1741288071&width=2000',
+  email: 'ralu@vaskmedmeg.no',
+  phone: '0047 45448281',
+  address: 'Leirdalen 2B, 4619 Mosby, Norge',
+  instagram: 'https://www.instagram.com/vaskmedmeg/',
+  facebook: 'https://www.facebook.com/vaskmedmeg/',
+  vippsEnabled: true,
+  stripeEnabled: true,
+  stripePublicKey: '',
+  bankTransferEnabled: true,
+  bankAccount: '1234.56.78901',
+  ga4MeasurementId: 'G-5KXERDYQPM',
+  gtmId: '',
+  googleAdsLabel: '',
+  cookieConsentRequired: true,
+  aboutTitle: 'Møtt Ralu, din proff renholder!',
+  aboutImage: 'https://cdn.shopify.com/s/files/1/0549/6101/2952/files/Untitled_Website_1.jpg?v=1778163413',
+  aboutParagraphs: [
+    'Jeg er Raluca, vaskedama bak @vaskmedmeg. Jeg har jobbet som renholder i over 15 yrer og har fagbrev i renhold.',
+    'Her deler jeg det som faktisk fungerer i virkeligheten: rutiner, planer, produkter og små vaner som gjør hverdagen lettere.',
+    'Målet mitt er enkelt: å være Norges beste ressurs for hjemmevask.'
+  ].join('\n')
+};

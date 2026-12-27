@@ -1,10 +1,12 @@
 // -----------------------------------------------------------------------------
-// Shared schema constants for the Ralu Norvegia admin dashboard.
+// Shared schema constants for the Vaskmedmeg admin dashboard.
 // -----------------------------------------------------------------------------
 // The mobile app clones `weeklyTasks/{uke}/days/{day}` into each user's week,
 // then tracks completion under `users/{uid}/completedTasks/{room}`. These
 // constants describe the canonical shape (Uke 1–4, Norwegian weekdays, and the
 // default room → tasks templates that ship with the app).
+
+export { DEFAULT_SHOP_PRODUCTS } from '../../../shared/shopCatalog.js';
 
 export const WEEK_KEYS = ['Uke 1', 'Uke 2', 'Uke 3', 'Uke 4'];
 
@@ -16,6 +18,24 @@ export const DAY_KEYS = [
   'Fredag',
   'Lørdag',
   'Søndag',
+];
+
+export const SHOP_CATEGORIES = [
+  'Pakker',
+  'Kluter',
+  'Mopp og Moppestativ',
+  'Tekstil og Skinn',
+  'Renholdsmidler',
+  'Vindusvask',
+  'Andre produkter',
+];
+
+export const ORDER_STATUSES = [
+  { value: 'new', label: 'Ny' },
+  { value: 'processing', label: 'Behandles' },
+  { value: 'packed', label: 'Pakket' },
+  { value: 'sent', label: 'Sendt' },
+  { value: 'cancelled', label: 'Kansellert' },
 ];
 
 // Default rooms/locations and their tasks, mirroring the Flutter app's

@@ -1,28 +1,29 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Sparkle } from '../components/Icons.jsx';
+import { useI18n } from '../context/I18nContext.jsx';
 
 // Maps common Firebase Auth error codes to friendly Norwegian copy.
-function friendlyError(code) {
+function friendlyError(code, t) {
   switch (code) {
     case 'auth/invalid-email':
-      return 'Ugyldig e-postadresse.';
+      return t('login.errors.invalidEmail');
     case 'auth/user-disabled':
-      return 'Denne kontoen er deaktivert.';
+      return t('login.errors.disabled');
     case 'auth/user-not-found':
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
-      return 'Feil e-post eller passord.';
+      return t('login.errors.wrongCredentials');
     case 'auth/too-many-requests':
-      return 'For mange forsøk. Prøv igjen om litt.';
+      return t('login.errors.tooManyRequests');
     default:
-      return 'Innlogging feilet. Prøv igjen.';
+      return t('login.errors.generic');
   }
 }
 
 export default function Login() {
   const { user, isAdmin, loading, signIn } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,10 +42,10 @@ export default function Login() {
       if (admin) {
         navigate('/', { replace: true });
       } else {
-        setError('Denne kontoen har ikke admin-tilgang.');
+        setError(t('login.errors.noAdmin'));
       }
     } catch (err) {
-      setError(friendlyError(err?.code));
+      setError(friendlyError(err?.code, t));
     } finally {
       setSubmitting(false);
     }
@@ -54,13 +55,13 @@ export default function Login() {
     <div className="login-wrap">
       <form className="login-card" onSubmit={handleSubmit}>
         <img src="/logo.png" alt="Logo" style={{ width: 52, height: 52, borderRadius: 16, marginBottom: 16, objectFit: 'cover' }} />
-        <h1>Admin innlogging</h1>
-        <p className="sub">Ralu Norvegia · internt konsoll</p>
+        <h1>{t('login.title')}</h1>
+        <p className="sub">{t('login.subtitle')}</p>
 
         {error && <div className="alert">{error}</div>}
 
         <div className="field">
-          <label htmlFor="email">E-post</label>
+          <label htmlFor="email">{t('login.email')}</label>
           <input
             id="email"
             className="input"
@@ -68,13 +69,13 @@ export default function Login() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="deg@ralunorvegia.no"
+            placeholder={t('login.emailPlaceholder')}
             required
           />
         </div>
 
         <div className="field">
-          <label htmlFor="password">Passord</label>
+          <label htmlFor="password">{t('login.password')}</label>
           <input
             id="password"
             className="input"
@@ -88,7 +89,7 @@ export default function Login() {
         </div>
 
         <button className="btn btn-primary" type="submit" disabled={submitting} style={{ width: '100%' }}>
-          {submitting ? 'Logger inn…' : 'Logg inn'}
+          {submitting ? t('login.submitting') : t('login.submit')}
         </button>
       </form>
     </div>

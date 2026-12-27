@@ -1,9 +1,8 @@
 import { Flame, Check, Bell } from './Icons.jsx';
 
 // A stylised in-browser rendering of the mobile app screen. It mirrors the
-// Flutter UI (light-blue top bar, points pill, "Ukentlig / Daglige gjøremål"
-// tabs, Norwegian room tasks) so the landing page stays truthful to the app
-// without shipping binary screenshots.
+// current app experience closely enough for the website without modifying the
+// Flutter project or shipping binary screenshots.
 
 const WEEKLY = [
   { room: 'Baderom', label: 'Tørk over speil, vask og toalett', done: true },
@@ -30,7 +29,7 @@ export default function PhoneMockup({
       : WEEKLY;
 
   return (
-    <div className={`phone ${className}`} role="img" aria-label="Ralu Norvegia mobilapp">
+    <div className={`phone ${className}`} role="img" aria-label="Vaskmedmeg mobilapp">
       <div className="phone-notch" />
       <div className="phone-screen">
         <div className="app-top">

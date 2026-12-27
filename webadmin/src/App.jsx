@@ -2,11 +2,17 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
-import Dashboard from './pages/Dashboard.jsx';
+import ShopDashboard from './pages/ShopDashboard.jsx';
+import AppDashboard from './pages/Dashboard.jsx';
+import Products from './pages/Products.jsx';
+import Orders from './pages/Orders.jsx';
 import Users from './pages/Users.jsx';
 import TaskTemplates from './pages/TaskTemplates.jsx';
 import Rooms from './pages/Rooms.jsx';
+import Settings from './pages/Settings.jsx';
+import BlogManager from './pages/BlogManager.jsx';
 import NotFound from './pages/NotFound.jsx';
+import Newsletter from './pages/Newsletter.jsx';
 
 export default function App() {
   return (
@@ -21,10 +27,16 @@ export default function App() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Dashboard />} />
+        <Route index element={<ShopDashboard />} />
+        <Route path="/products" element={<Products />} />
+        <Route path="/orders" element={<Orders />} />
+        <Route path="/app" element={<AppDashboard />} />
         <Route path="/users" element={<Users />} />
         <Route path="/templates" element={<TaskTemplates />} />
         <Route path="/rooms" element={<Rooms />} />
+        <Route path="/blog" element={<BlogManager />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/newsletter" element={<Newsletter />} />
       </Route>
 
       <Route path="/404" element={<NotFound />} />

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { listRooms, saveRoom, deleteRoom, seedDefaultRooms } from '../lib/api.js';
+import { useI18n } from '../context/I18nContext.jsx';
 import { Plus, Trash, Edit, Save, Refresh } from '../components/Icons.jsx';
 
 const EMPTY = { id: '', name: '', icon: '🧽', order: 99, tasks: [] };
 
 export default function Rooms() {
+  const { t } = useI18n();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -17,7 +19,7 @@ export default function Rooms() {
     try {
       setRooms(await listRooms());
     } catch (e) {
-      setError(e.message ?? 'Kunne ikke laste rom.');
+      setError(e.message ?? t('rooms.loadError'));
     } finally {
       setLoading(false);
     }
@@ -34,7 +36,7 @@ export default function Rooms() {
       await seedDefaultRooms();
       await load();
     } catch (e) {
-      setError(e.message ?? 'Seeding feilet.');
+      setError(e.message ?? t('rooms.seedError'));
     } finally {
       setBusy(false);
     }
@@ -48,20 +50,20 @@ export default function Rooms() {
       setEditing(null);
       await load();
     } catch (e) {
-      setError(e.message ?? 'Lagring feilet.');
+      setError(e.message ?? t('rooms.saveError'));
     } finally {
       setBusy(false);
     }
   }
 
   async function handleDelete(id) {
-    if (!window.confirm('Slette dette rommet fra malbiblioteket?')) return;
+    if (!window.confirm(t('rooms.deleteConfirm'))) return;
     setBusy(true);
     try {
       await deleteRoom(id);
       await load();
     } catch (e) {
-      setError(e.message ?? 'Sletting feilet.');
+      setError(e.message ?? t('rooms.deleteError'));
     } finally {
       setBusy(false);
     }
@@ -71,15 +73,14 @@ export default function Rooms() {
     <>
       <div className="section-actions">
         <p className="muted">
-          Standard rom-/lokasjonsmaler. Disse brukes som utgangspunkt for nye
-          hjem og ukesmaler.
+          {t('rooms.intro')}
         </p>
         <div style={{ display: 'flex', gap: 10 }}>
           <button className="btn btn-ghost" onClick={load} disabled={loading || busy}>
-            <Refresh width={18} height={18} /> Oppdater
+            <Refresh width={18} height={18} /> {t('common.refresh')}
           </button>
           <button className="btn btn-primary" onClick={() => setEditing({ ...EMPTY })} disabled={busy}>
-            <Plus width={18} height={18} /> Nytt rom
+            <Plus width={18} height={18} /> {t('rooms.newRoom')}
           </button>
         </div>
       </div>
@@ -90,20 +91,19 @@ export default function Rooms() {
         <div className="center-state">
           <div>
             <div className="spinner" />
-            <p>Laster rom…</p>
+            <p>{t('rooms.loading')}</p>
           </div>
         </div>
       ) : rooms.length === 0 ? (
         <div className="card center-state">
           <div>
             <div className="empty-emoji">🏠</div>
-            <p>Ingen rom-maler ennå.</p>
+            <p>{t('rooms.emptyTitle')}</p>
             <p className="muted" style={{ maxWidth: 360, margin: '6px auto 16px' }}>
-              Fyll biblioteket med standardrommene fra appen (Baderom, Kjøkken,
-              Soverom, Stue og barnerom, Inngang) med ett klikk.
+              {t('rooms.emptyBody')}
             </p>
             <button className="btn btn-primary" onClick={handleSeed} disabled={busy}>
-              <Plus width={16} height={16} /> {busy ? 'Legger til…' : 'Legg til standardrom'}
+              <Plus width={16} height={16} /> {busy ? t('rooms.seeding') : t('rooms.seedDefault')}
             </button>
           </div>
         </div>
@@ -117,15 +117,15 @@ export default function Rooms() {
                   <div>
                     <div style={{ fontWeight: 600, fontSize: '1.05rem' }}>{room.name}</div>
                     <div className="muted" style={{ fontSize: '0.82rem' }}>
-                      #{room.order} · {room.tasks.length} standardoppgave(r)
+                      #{room.order} · {t('rooms.standardTasks', { count: room.tasks.length })}
                     </div>
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <button className="icon-btn" title="Rediger" onClick={() => setEditing(room)}>
+                  <button className="icon-btn" title={t('common.edit')} onClick={() => setEditing(room)}>
                     <Edit width={16} height={16} />
                   </button>
-                  <button className="icon-btn danger" title="Slett" onClick={() => handleDelete(room.id)}>
+                  <button className="icon-btn danger" title={t('common.delete')} onClick={() => handleDelete(room.id)}>
                     <Trash width={16} height={16} />
                   </button>
                 </div>
@@ -139,7 +139,7 @@ export default function Rooms() {
                   ))}
                   {room.tasks.length > 4 && (
                     <li className="muted" style={{ fontSize: '0.82rem' }}>
-                      +{room.tasks.length - 4} flere…
+                      {t('rooms.more', { count: room.tasks.length - 4 })}
                     </li>
                   )}
                 </ul>
@@ -162,6 +162,7 @@ export default function Rooms() {
 }
 
 function RoomModal({ initial, busy, onClose, onSave }) {
+  const { t } = useI18n();
   const [name, setName] = useState(initial.name);
   const [icon, setIcon] = useState(initial.icon);
   const [order, setOrder] = useState(initial.order);
@@ -180,40 +181,40 @@ function RoomModal({ initial, busy, onClose, onSave }) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h3>{initial.id ? 'Rediger rom' : 'Nytt rom'}</h3>
-        <p className="muted" style={{ marginBottom: 18 }}>Definer navn, ikon og standardoppgaver.</p>
+        <h3>{initial.id ? t('rooms.modal.editTitle') : t('rooms.modal.newTitle')}</h3>
+        <p className="muted" style={{ marginBottom: 18 }}>{t('rooms.modal.subtitle')}</p>
 
         <div style={{ display: 'flex', gap: 12 }}>
           <div className="field" style={{ flex: '0 0 80px' }}>
-            <label>Ikon</label>
+            <label>{t('rooms.modal.icon')}</label>
             <input className="input" value={icon} onChange={(e) => setIcon(e.target.value)} style={{ textAlign: 'center' }} />
           </div>
           <div className="field" style={{ flex: 1 }}>
-            <label>Navn</label>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Baderom" />
+            <label>{t('rooms.modal.name')}</label>
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('rooms.modal.namePlaceholder')} />
           </div>
           <div className="field" style={{ flex: '0 0 80px' }}>
-            <label>Rekkef.</label>
+            <label>{t('rooms.modal.order')}</label>
             <input className="input" type="number" value={order} onChange={(e) => setOrder(e.target.value)} />
           </div>
         </div>
 
         <div className="field">
-          <label>Standardoppgaver (én per linje)</label>
+          <label>{t('rooms.modal.tasks')}</label>
           <textarea
             className="input"
             rows={6}
             value={tasksText}
             onChange={(e) => setTasksText(e.target.value)}
-            placeholder={'fei/støvsug/mopp gulvet\nrydd benkeplater\n…'}
+            placeholder={t('rooms.modal.tasksPlaceholder')}
             style={{ resize: 'vertical', lineHeight: 1.6 }}
           />
         </div>
 
         <div className="modal-actions">
-          <button className="btn btn-ghost" onClick={onClose}>Avbryt</button>
+          <button className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
           <button className="btn btn-primary" onClick={submit} disabled={!name.trim() || busy}>
-            <Save width={16} height={16} /> {busy ? 'Lagrer…' : 'Lagre rom'}
+            <Save width={16} height={16} /> {busy ? t('templates.saving') : t('rooms.modal.save')}
           </button>
         </div>
       </div>

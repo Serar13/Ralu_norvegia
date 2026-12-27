@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Admin dashboard for the Ralu Norvegia team — manage users, weekly task templates and rooms.",
+  "description": "Admin dashboard for Vaskmedmeg — manage shop products, orders, users and app templates.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

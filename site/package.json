@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Presentation website for the Ralu Norvegia household organization app.",
+  "description": "Vaskmedmeg storefront, content hub and app promotion site.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

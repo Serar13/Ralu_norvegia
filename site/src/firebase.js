@@ -11,6 +11,8 @@
 // to the client; real protection comes from Firestore/Storage security rules.
 
 import { initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY ?? 'AIzaSyBHWgucuXfqfClcu738fXH1zT_GpTKrdhM',
@@ -23,6 +25,8 @@ const firebaseConfig = {
 };
 
 export const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
 
 // Analytics is optional and only works in browsers that support it, so we guard
 // it behind a dynamic import to avoid breaking SSR/build and older browsers.

@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getWeekSummary, listUsers } from '../lib/api.js';
 import { WEEK_KEYS } from '../lib/constants.js';
+import { useI18n } from '../context/I18nContext.jsx';
 import { Users, Flame, Calendar, Sparkle } from '../components/Icons.jsx';
 
-function fmtDate(ms) {
+function fmtDate(ms, locale) {
   if (!ms) return '—';
-  return new Date(ms).toLocaleDateString('nb-NO', {
+  return new Date(ms).toLocaleDateString(locale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -14,6 +15,7 @@ function fmtDate(ms) {
 }
 
 export default function Dashboard() {
+  const { locale, t, weekLabel } = useI18n();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [users, setUsers] = useState([]);
@@ -31,7 +33,7 @@ export default function Dashboard() {
         setUsers(u);
         setWeeks(w);
       } catch (e) {
-        if (alive) setError(e.message ?? 'Kunne ikke laste data.');
+        if (alive) setError(e.message ?? t('appDashboard.loadError'));
       } finally {
         if (alive) setLoading(false);
       }
@@ -46,7 +48,7 @@ export default function Dashboard() {
       <div className="center-state">
         <div>
           <div className="spinner" />
-          <p>Laster oversikt…</p>
+          <p>{t('appDashboard.loading')}</p>
         </div>
       </div>
     );
@@ -66,9 +68,10 @@ export default function Dashboard() {
 
   const stats = [
     { label: 'Registrerte brukere', val: users.length, icon: Users, grad: 'linear-gradient(135deg,#add8e6,#72c0b3)' },
-    { label: 'Administratorer', val: admins, icon: Sparkle, grad: 'linear-gradient(135deg,#72c0b3,#23767b)' },
-    { label: 'Samlet streak-dager', val: totalStreaks, icon: Flame, grad: 'linear-gradient(135deg,#e18178,#d96a5f)' },
-    { label: 'Oppgaver i maler', val: totalTemplateTasks, icon: Calendar, grad: 'linear-gradient(135deg,#8ec9e6,#23767b)' },
+    { label: t('appDashboard.stats.users'), val: users.length, icon: Users, grad: 'linear-gradient(135deg,#add8e6,#72c0b3)' },
+    { label: t('appDashboard.stats.admins'), val: admins, icon: Sparkle, grad: 'linear-gradient(135deg,#72c0b3,#23767b)' },
+    { label: t('appDashboard.stats.streaks'), val: totalStreaks, icon: Flame, grad: 'linear-gradient(135deg,#e18178,#d96a5f)' },
+    { label: t('appDashboard.stats.tasks'), val: totalTemplateTasks, icon: Calendar, grad: 'linear-gradient(135deg,#8ec9e6,#23767b)' },
   ];
 
   const recent = [...users]
@@ -94,27 +97,27 @@ export default function Dashboard() {
         <div className="card">
           <div className="card-head">
             <div>
-              <h3>Ukesmaler (Uke 1–4)</h3>
-              <p>Malene som klones når brukere starter en ny uke.</p>
+              <h3>{t('appDashboard.templatesTitle')}</h3>
+              <p>{t('appDashboard.templatesSubtitle')}</p>
             </div>
             <Link to="/templates" className="btn btn-ghost btn-sm">
-              Rediger maler
+              {t('appDashboard.editTemplates')}
             </Link>
           </div>
           <div className="table-wrap">
             <table className="data">
               <thead>
                 <tr>
-                  <th>Uke</th>
-                  <th>Konfigurerte dager</th>
-                  <th>Rom</th>
-                  <th>Oppgaver</th>
+                  <th>{t('appDashboard.headers.week')}</th>
+                  <th>{t('appDashboard.headers.days')}</th>
+                  <th>{t('appDashboard.headers.rooms')}</th>
+                  <th>{t('appDashboard.headers.tasks')}</th>
                 </tr>
               </thead>
               <tbody>
                 {weeks.map((w) => (
                   <tr key={w.uke}>
-                    <td style={{ fontWeight: 600 }}>{w.uke}</td>
+                    <td style={{ fontWeight: 600 }}>{weekLabel(w.uke)}</td>
                     <td>{w.configuredDays} / 7</td>
                     <td>{w.rooms}</td>
                     <td>{w.tasks}</td>
@@ -128,15 +131,15 @@ export default function Dashboard() {
         <div className="card">
           <div className="card-head">
             <div>
-              <h3>Nyeste brukere</h3>
-              <p>Sist registrerte kontoer.</p>
+              <h3>{t('appDashboard.latestUsers')}</h3>
+              <p>{t('appDashboard.latestUsersSubtitle')}</p>
             </div>
             <Link to="/users" className="btn btn-ghost btn-sm">
-              Alle
+              {t('appDashboard.all')}
             </Link>
           </div>
           <div className="card-pad" style={{ paddingTop: 6 }}>
-            {recent.length === 0 && <p className="muted">Ingen datoer registrert ennå.</p>}
+            {recent.length === 0 && <p className="muted">{t('appDashboard.noDates')}</p>}
             {recent.map((u) => (
               <div
                 key={u.id}
@@ -155,7 +158,7 @@ export default function Dashboard() {
                   <div style={{ fontWeight: 500, fontSize: '0.92rem' }}>{u.displayName}</div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--ink-faint)' }}>{u.email}</div>
                 </div>
-                <span className="muted" style={{ fontSize: '0.8rem' }}>{fmtDate(u.createdAtMillis)}</span>
+                <span className="muted" style={{ fontSize: '0.8rem' }}>{fmtDate(u.createdAtMillis, locale)}</span>
               </div>
             ))}
           </div>

@@ -55,3 +55,8 @@ app/build/
 /android_bak/
 /keyPushiOS/
 /functions_main/
+
+# Firebase deployment cache and local newsletter secrets
+/.firebase/
+/newsletter-functions/.env*
+/newsletter-functions/.secret.local
