@@ -14,17 +14,17 @@ const JOBS = [
   {
     file: '01-vaskmedmeg-prezentare-completa.mp4',
     query: '?video=1&scene=full&lang=no',
-    maxWaitMs: 210000,
+    maxWaitMs: 360000,
   },
   {
     file: '02-webadmin-statistici-shopify.mp4',
     query: '?video=1&scene=s2&lang=no',
-    maxWaitMs: 60000,
+    maxWaitMs: 90000,
   },
   {
     file: '03-magazin-happy-hour-vipps.mp4',
     query: '?video=1&scene=s1&lang=no',
-    maxWaitMs: 60000,
+    maxWaitMs: 90000,
   },
 ];
 

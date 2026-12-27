@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useI18n } from '../context/I18nContext.jsx';
-import { Grid, Users, Calendar, Home, Sparkle, Logout, Box, ShoppingBag, Edit, SettingsIcon, Mail, Tag } from './Icons.jsx';
+import { Grid, Users, Calendar, Home, Sparkle, Logout, Box, ShoppingBag, Edit, SettingsIcon, Mail, Tag, Flame } from './Icons.jsx';
 
 const NAV_SHOP = [
   { to: '/', label: 'Oversikt', icon: Grid, end: true, title: 'Butikk oversikt', crumb: 'Nettbutikk' },
@@ -9,6 +9,7 @@ const NAV_SHOP = [
   { to: '/orders', label: 'Bestillinger', icon: ShoppingBag, title: 'Bestillinger', crumb: 'Nettbutikk' },
   { to: '/customers', label: 'Kunder', icon: Users, title: 'Kunder', crumb: 'Nettbutikk' },
   { to: '/discounts', label: 'Rabatter & Happy Hour', icon: Tag, title: 'Rabatter & Happy Hour', crumb: 'Nettbutikk' },
+  { to: '/loyalty', label: 'Lojalitet & Poeng', icon: Flame, title: 'Lojalitet & Poeng', crumb: 'Nettbutikk' },
 ];
 
 const NAV_APP = [
@@ -36,10 +37,10 @@ export default function Layout() {
   const { t, language, setLanguage, languages } = useI18n();
   const navigate = useNavigate();
   const siteLabels = {
-    no: { customers: 'Kunder', discounts: 'Rabatter & Happy Hour', newsletter: 'Nyhetsbrev', blog: 'Blogg & innhold', settings: 'Innstillinger', site: 'Nettsted' },
-    en: { customers: 'Customers', discounts: 'Discounts & Happy Hour', newsletter: 'Newsletter', blog: 'Blog & content', settings: 'Settings', site: 'Website' },
-    ro: { customers: 'Clienți', discounts: 'Reduceri & Happy Hour', newsletter: 'Newsletter', blog: 'Blog și conținut', settings: 'Setări', site: 'Website' },
-  }[language] || { customers: 'Kunder', discounts: 'Rabatter & Happy Hour', newsletter: 'Nyhetsbrev', blog: 'Blogg & innhold', settings: 'Innstillinger', site: 'Nettsted' };
+    no: { customers: 'Kunder', discounts: 'Rabatter & Happy Hour', loyalty: 'Lojalitet & Poeng', newsletter: 'Nyhetsbrev', blog: 'Blogg & innhold', settings: 'Innstillinger', site: 'Nettsted' },
+    en: { customers: 'Customers', discounts: 'Discounts & Happy Hour', loyalty: 'Loyalty & Points', newsletter: 'Newsletter', blog: 'Blog & content', settings: 'Settings', site: 'Website' },
+    ro: { customers: 'Clienți', discounts: 'Reduceri & Happy Hour', loyalty: 'Loialitate & Puncte', newsletter: 'Newsletter', blog: 'Blog și conținut', settings: 'Setări', site: 'Website' },
+  }[language] || { customers: 'Kunder', discounts: 'Rabatter & Happy Hour', loyalty: 'Lojalitet & Poeng', newsletter: 'Nyhetsbrev', blog: 'Blogg & innhold', settings: 'Innstillinger', site: 'Nettsted' };
   const navKeys = { '/': 'shopOverview', '/products': 'products', '/orders': 'orders', '/app': 'appOverview', '/users': 'users', '/templates': 'templates', '/rooms': 'rooms' };
   const labelFor = (to) => navKeys[to] ? t(`layout.nav.${navKeys[to]}`) : siteLabels[to.slice(1)];
   const location = useLocation();

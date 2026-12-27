@@ -9,10 +9,10 @@ Base URL:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/promotions` | Returns active non-expired automatic promotions (with `activeNow`, `currentEndsAt`, `nextStartsAt` in `Europe/Oslo`), shipping config, and `serverTime`. Never exposes discount codes. |
-| `POST` | `/quote` | Server-side cart pricing with automatic promotions, optional discount code, and shipping calculation. Invalid codes return HTTP 200 with `code.valid: false` and a specific `reason`. |
-| `POST` | `/checkout` | Validates customer, product availability, and inventory, re-prices strictly server-side, creates a `shopOrders` document and `order_created` event, and either creates a Stripe Checkout Session (`stripe` / `vipps`) or generates a 9-digit KID (`bank_transfer`). |
-| `POST` | `/stripe-webhook` | Verifies Stripe signature using `stripeWebhookSecret` from `settings/privateConfig` and `req.rawBody` (rejects unverified payloads with HTTP 400). Idempotently marks orders paid on `checkout.session.completed` (updating inventory & discount `usedCount`) and cancels on `checkout.session.expired`. |
+| `GET` | `/promotions` | Returns active non-expired automatic promotions (with `activeNow`, `currentEndsAt`, `nextStartsAt` in `Europe/Oslo`), shipping config, public `loyalty` config summary, and `serverTime`. Never exposes discount codes. |
+| `POST` | `/quote` | Server-side cart pricing with automatic promotions, optional discount code, optional `usePoints` + Firebase Auth `Authorization: Bearer <idToken>` loyalty/streak evaluation, and shipping calculation. Invalid codes return HTTP 200 with `code.valid: false` and a specific `reason`. |
+| `POST` | `/checkout` | Validates customer, product availability, and inventory, re-prices strictly server-side (including verified Firebase Auth loyalty tier & points redemption), creates a `shopOrders` document and `order_created` event, and either creates a Stripe Checkout Session (`stripe` / `vipps`) or generates a 9-digit KID (`bank_transfer`, atomically deducting/awarding loyalty points). |
+| `POST` | `/stripe-webhook` | Verifies Stripe signature using `stripeWebhookSecret` from `settings/privateConfig` and `req.rawBody` (rejects unverified payloads with HTTP 400). Idempotently marks orders paid on `checkout.session.completed` (updating inventory, discount `usedCount`, and user loyalty points) and cancels on `checkout.session.expired`. |
 
 ## Stripe Configuration
 

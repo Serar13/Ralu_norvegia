@@ -145,8 +145,10 @@ export default function App() {
     upcomingPromotions: [],
     shippingFee: null,
     freeShippingThreshold: null,
+    loyalty: null,
   });
   const [appliedCode, setAppliedCode] = useState('');
+  const [usePointsEnabled, setUsePointsEnabled] = useState(false);
   const [quote, setQuote] = useState(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [codeError, setCodeError] = useState('');
@@ -475,6 +477,17 @@ export default function App() {
     };
   }, [cartItems, cartSubtotal, promoData.activePromotions, effectiveShippingFee, effectiveFreeShippingThreshold]);
 
+  const requestedPoints = useMemo(() => {
+    if (!usePointsEnabled || !authUser) return 0;
+    return Math.max(0, Math.floor(Number(authProfile?.points ?? 0) || 0));
+  }, [usePointsEnabled, authUser, authProfile?.points]);
+
+  useEffect(() => {
+    if (!authUser) {
+      setUsePointsEnabled(false);
+    }
+  }, [authUser]);
+
   // Debounced live quote from shopApi POST /quote
   useEffect(() => {
     if (cartItems.length === 0) {
@@ -487,7 +500,11 @@ export default function App() {
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       setQuoteLoading(true);
-      const res = await fetchCartQuote({ items: cartItems, code: appliedCode });
+      const res = await fetchCartQuote({
+        items: cartItems,
+        code: appliedCode,
+        usePoints: requestedPoints,
+      });
       if (cancelled) return;
       setQuoteLoading(false);
 
@@ -509,7 +526,7 @@ export default function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [cartItems, appliedCode]);
+  }, [cartItems, appliedCode, requestedPoints, authUser?.uid]);
 
   const activeQuote = quote || fallbackQuote;
   const cartTotal = activeQuote.total;
@@ -625,6 +642,7 @@ export default function App() {
     const apiRes = await submitShopCheckout({
       items: cartItems,
       code: appliedCode,
+      usePoints: requestedPoints,
       customer,
       paymentMethod: customer.paymentMethod,
       successUrl,
@@ -648,6 +666,7 @@ export default function App() {
         );
         setCart({});
         setAppliedCode('');
+        setUsePointsEnabled(false);
         window.location.href = apiRes.url;
         return;
       }
@@ -657,6 +676,7 @@ export default function App() {
       const bankAccount = apiRes.bankAccount || config?.bankAccount || '1234.56.78901';
       setCart({});
       setAppliedCode('');
+      setUsePointsEnabled(false);
       setCheckoutStatus({
         type: 'success',
         message: `Bestilling sendt! Overfør ${orderTotal.toLocaleString('nb-NO')} kr til konto: ${bankAccount} med KID: ${ref}.`,
@@ -844,6 +864,10 @@ export default function App() {
           freeShippingThreshold={effectiveFreeShippingThreshold}
           mailHref={mailHref}
           signedIn={Boolean(authUser)}
+          siteProfile={authProfile}
+          loyalty={promoData.loyalty}
+          usePointsEnabled={usePointsEnabled}
+          onToggleUsePoints={setUsePointsEnabled}
           customerDefaults={customerDefaults}
           checkoutStatus={checkoutStatus}
           onClose={() => setCartOpen(false)}
@@ -1747,6 +1771,10 @@ function CartDrawer({
   mailHref,
   customerDefaults,
   signedIn,
+  siteProfile,
+  loyalty,
+  usePointsEnabled,
+  onToggleUsePoints,
   checkoutStatus,
   onClose,
   onQty,
@@ -1824,6 +1852,52 @@ function CartDrawer({
   const freeShipProgress = threshold > 0 ? Math.min(100, Math.round((afterDiscount / threshold) * 100)) : 100;
   const appliedDiscounts = Array.isArray(quote?.appliedDiscounts) ? quote.appliedDiscounts : [];
 
+  // Vaskmedmeg Club (Loyalty & Streak)
+  const loyaltyEnabled = Boolean(loyalty?.enabled);
+  const userPoints = Math.max(0, Math.floor(Number(siteProfile?.points ?? 0) || 0));
+  const userStreak = Math.max(0, Math.floor(Number(siteProfile?.streakCount ?? 0) || 0));
+  const minRedeemPoints = Number(loyalty?.minRedeemPoints ?? 250);
+  const minOrderForRedeem = Number(loyalty?.minOrderForRedeem ?? 599);
+  const pointsPerNok = Number(loyalty?.pointsPerNok ?? 0.1);
+  const matchedTier = useMemo(() => {
+    if (quote?.loyaltyTier) return quote.loyaltyTier;
+    const tiers = Array.isArray(loyalty?.tiers) ? loyalty.tiers : [];
+    return (
+      tiers
+        .filter((t) => t && t.active !== false && userStreak >= Number(t.minStreak ?? 0))
+        .sort((a, b) => Number(b.minStreak ?? 0) - Number(a.minStreak ?? 0))[0] || null
+    );
+  }, [quote?.loyaltyTier, loyalty?.tiers, userStreak]);
+
+  const loyaltyDiscount = Number(quote?.loyaltyDiscount ?? 0);
+  const hasLoyaltyInApplied = appliedDiscounts.some(
+    (d) => d.kind === 'loyalty' || d.kind === 'points' || d.kind === 'streak_tier',
+  );
+  const previewPointsEarned =
+    Number(quote?.pointsEarned ?? 0) > 0
+      ? Number(quote.pointsEarned)
+      : Math.max(0, Math.floor(afterDiscount * pointsPerNok));
+
+  const loyaltyHint = (() => {
+    if (!loyaltyEnabled || !signedIn) return '';
+    const reason = String(quote?.loyaltyBlockedReason || '').toLowerCase();
+    if (reason === 'not_combinable' || reason === 'stacked_with_promo') {
+      return 'Kan ikke kombineres med Happy Hour eller rabattkode.';
+    }
+    if (reason === 'subscription_required') {
+      return 'Krever aktivt Vaskmedmeg-abonnement for innløsning.';
+    }
+    if (reason === 'min_order' || (usePointsEnabled && minOrderForRedeem > 0 && subtotal < minOrderForRedeem)) {
+      const missing = Math.max(1, Math.ceil(minOrderForRedeem - subtotal));
+      return `Legg til ${missing.toLocaleString('nb-NO')} kr til for å bruke poeng.`;
+    }
+    if (reason === 'min_points' || (userPoints < minRedeemPoints && minRedeemPoints > 0)) {
+      return `Du trenger minst ${minRedeemPoints.toLocaleString('nb-NO')} poeng for å løse inn.`;
+    }
+    return '';
+  })();
+  const canTogglePoints = userPoints >= minRedeemPoints || usePointsEnabled;
+
   return (
     <aside className={`cart-drawer ${open ? 'open' : ''} ${entered ? 'entered' : ''}`} aria-hidden={!open} onClick={onClose}>
       <div className="cart-panel" onClick={(event) => event.stopPropagation()}>
@@ -1887,6 +1961,61 @@ function CartDrawer({
               ))}
             </div>
 
+            {/* Vaskmedmeg Club (Loyalty & Streak) */}
+            {loyaltyEnabled && signedIn && (
+              <div className="cart-loyalty-box">
+                <div className="cart-loyalty-head">
+                  <div className="cart-loyalty-stats">
+                    <strong>
+                      🔥 {userPoints.toLocaleString('nb-NO')} poeng • {userStreak} dager streak
+                    </strong>
+                    {matchedTier && (
+                      <span className="cart-loyalty-tier">
+                        {matchedTier.badge || matchedTier.name}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <label className={`cart-loyalty-toggle ${!canTogglePoints ? 'is-disabled' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(usePointsEnabled)}
+                    disabled={!canTogglePoints || quoteLoading}
+                    onChange={(e) => onToggleUsePoints?.(e.target.checked)}
+                  />
+                  <span>
+                    Bruk mine poeng
+                    {quote?.pointsUsed > 0 && (
+                      <strong> (−{quote.pointsUsed.toLocaleString('nb-NO')} poeng)</strong>
+                    )}
+                  </span>
+                </label>
+
+                {loyaltyHint && <p className="cart-loyalty-hint">{loyaltyHint}</p>}
+
+                {previewPointsEarned > 0 && (
+                  <p className="cart-loyalty-earn">
+                    ✨ +{previewPointsEarned.toLocaleString('nb-NO')} poeng på denne ordren
+                  </p>
+                )}
+              </div>
+            )}
+
+            {loyaltyEnabled && !signedIn && (
+              <div className="cart-loyalty-teaser">
+                <p>
+                  🔥 Har du Vaskmedmeg-appen? Logg inn for å bruke poengene dine
+                  {previewPointsEarned > 0
+                    ? ` og tjene +${previewPointsEarned.toLocaleString('nb-NO')} poeng!`
+                    : '!'}
+                </p>
+                <button type="button" className="btn btn-outline btn-sm" onClick={onOpenAccount}>
+                  Logg inn
+                </button>
+              </div>
+            )}
+
             {/* Discount code input */}
             <div className="cart-promo-box">
               <form className="cart-promo-form" onSubmit={handleCodeSubmit}>
@@ -1925,12 +2054,18 @@ function CartDrawer({
                     <span>-{formatKr(disc.amount ?? disc.discount ?? 0)}</span>
                   </div>
                 ))
-              ) : discountTotal > 0 ? (
+              ) : discountTotal > 0 && loyaltyDiscount <= 0 ? (
                 <div className="cart-breakdown-row is-discount">
                   <span>Rabatt</span>
                   <span>-{formatKr(discountTotal)}</span>
                 </div>
               ) : null}
+              {loyaltyDiscount > 0 && !hasLoyaltyInApplied && (
+                <div className="cart-breakdown-row is-discount is-loyalty">
+                  <span>🔥 Poeng &amp; VIP-rabatt</span>
+                  <span>−{formatKr(loyaltyDiscount)}</span>
+                </div>
+              )}
               <div className="cart-breakdown-row">
                 <span>Frakt</span>
                 <span className={shippingFee === 0 ? 'is-free-ship' : ''}>

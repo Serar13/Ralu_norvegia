@@ -3,7 +3,22 @@
 // Gracefully degrades if the backend is unreachable so the storefront never breaks.
 // -----------------------------------------------------------------------------
 
+import { auth } from '../firebase.js';
+
 const DEFAULT_SHOP_API_URL = 'https://europe-west1-ralunorvegia.cloudfunctions.net/shopApi';
+
+async function getOptionalAuthHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  try {
+    const token = await auth.currentUser?.getIdToken().catch(() => '');
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // Guest checkout/quote continues without Authorization header.
+  }
+  return headers;
+}
 
 export function getShopApiBaseUrl() {
   const configured = import.meta.env?.VITE_SHOP_API_URL;
@@ -94,7 +109,15 @@ export async function fetchPromotions() {
   try {
     const res = await fetchWithTimeout(`${getShopApiBaseUrl()}/promotions`, { method: 'GET' }, 5000);
     if (!res.ok) {
-      return { ok: false, promotions: [], activePromotions: [], upcomingPromotions: [], shippingFee: null, freeShippingThreshold: null };
+      return {
+        ok: false,
+        promotions: [],
+        activePromotions: [],
+        upcomingPromotions: [],
+        shippingFee: null,
+        freeShippingThreshold: null,
+        loyalty: null,
+      };
     }
     const data = await res.json();
     const rawList = Array.isArray(data.promotions)
@@ -130,6 +153,7 @@ export async function fetchPromotions() {
       upcomingPromotions,
       shippingFee,
       freeShippingThreshold,
+      loyalty: data.loyalty || null,
     };
   } catch {
     return {
@@ -139,6 +163,7 @@ export async function fetchPromotions() {
       upcomingPromotions: [],
       shippingFee: null,
       freeShippingThreshold: null,
+      loyalty: null,
     };
   }
 }
@@ -188,21 +213,24 @@ export function getProductPromoPrice(product, activePromotions = []) {
 /**
  * POST /quote
  */
-export async function fetchCartQuote({ items, code = '' }) {
+export async function fetchCartQuote({ items, code = '', usePoints = 0 }) {
   try {
+    const cleanUsePoints = Math.max(0, Math.floor(Number(usePoints) || 0));
     const payload = {
       items: items.map((item) => ({
         id: item.id,
         qty: Number(item.qty ?? 1),
       })),
       code: String(code || '').trim().toUpperCase(),
+      usePoints: cleanUsePoints,
     };
 
+    const headers = await getOptionalAuthHeaders();
     const res = await fetchWithTimeout(
       `${getShopApiBaseUrl()}/quote`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload),
       },
       7000,
@@ -236,6 +264,13 @@ export async function fetchCartQuote({ items, code = '' }) {
       data.appliedCode ||
       '';
 
+    const loyaltyObj = data.loyalty && typeof data.loyalty === 'object' ? data.loyalty : null;
+    const loyaltyDiscount = Number(
+      loyaltyObj?.discount ?? loyaltyObj?.discountAmount ?? data.loyaltyDiscount ?? 0,
+    );
+    const pointsUsed = Number(loyaltyObj?.pointsUsed ?? data.pointsUsed ?? 0);
+    const pointsEarned = Number(loyaltyObj?.pointsEarned ?? data.pointsEarned ?? 0);
+
     return {
       ok: true,
       subtotal: Number(data.subtotal ?? 0),
@@ -249,6 +284,12 @@ export async function fetchCartQuote({ items, code = '' }) {
       codeValid: codeErrorReason ? false : Boolean(appliedCode || codeObj?.valid || data.codeValid),
       codeError: codeErrorReason ? quoteReasonToNorwegian(codeErrorReason, codeMinSubtotal) : '',
       codeReason: codeErrorReason || '',
+      loyalty: loyaltyObj,
+      loyaltyDiscount,
+      pointsUsed,
+      pointsEarned,
+      loyaltyTier: loyaltyObj?.tier || null,
+      loyaltyBlockedReason: loyaltyObj?.blockedReason || loyaltyObj?.reason || '',
     };
   } catch {
     return { ok: false, networkError: true, reason: 'network', message: '' };
@@ -258,19 +299,30 @@ export async function fetchCartQuote({ items, code = '' }) {
 /**
  * POST /checkout
  */
-export async function submitShopCheckout({ items, code = '', customer, paymentMethod, successUrl, cancelUrl }) {
+export async function submitShopCheckout({
+  items,
+  code = '',
+  usePoints = 0,
+  customer,
+  paymentMethod,
+  successUrl,
+  cancelUrl,
+}) {
   try {
+    const cleanUsePoints = Math.max(0, Math.floor(Number(usePoints) || 0));
+    const headers = await getOptionalAuthHeaders();
     const res = await fetchWithTimeout(
       `${getShopApiBaseUrl()}/checkout`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           items: items.map((item) => ({
             id: item.id,
             qty: Number(item.qty ?? 1),
           })),
           code: String(code || '').trim().toUpperCase(),
+          usePoints: cleanUsePoints,
           customer: {
             name: String(customer.name || '').trim(),
             email: String(customer.email || '').trim(),

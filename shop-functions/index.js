@@ -2,9 +2,11 @@
 
 const functions = require('firebase-functions/v1');
 const { initializeApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const Stripe = require('stripe');
 const { createShopService, ShopError, originAllowed, toOre } = require('./core');
+const { normalizeLoyaltyConfig } = require('./pricing');
 
 initializeApp();
 
@@ -35,6 +37,26 @@ const store = {
     return snap.exists ? snap.data() : {};
   },
 
+  async getLoyaltyConfig() {
+    const snap = await db().collection('settings').doc('loyaltyConfig').get();
+    return normalizeLoyaltyConfig(snap.exists ? snap.data() : null);
+  },
+
+  async getUserProfile(uid) {
+    if (!uid) return null;
+    const snap = await db().collection('users').doc(uid).get();
+    if (!snap.exists) {
+      return { uid, points: 0, streakCount: 0, isSubscribed: false };
+    }
+    const data = snap.data() || {};
+    return {
+      uid,
+      points: Number(data.points || 0),
+      streakCount: Number(data.streakCount || 0),
+      isSubscribed: Boolean(data.isSubscribed || data.subscriptionStatus === 'active'),
+    };
+  },
+
   async createOrder(orderId, orderDoc) {
     const ref = db().collection('shopOrders').doc(orderId);
     await ref.set({
@@ -44,15 +66,24 @@ const store = {
     });
   },
 
-  async createBankTransferOrder({ orderId, orderDoc, items, discountIds }) {
+  async createBankTransferOrder({ orderId, orderDoc, items, discountIds, loyalty = null }) {
     const firestore = db();
     await firestore.runTransaction(async (tx) => {
       const productRefs = items.map((it) => firestore.collection('shopProducts').doc(it.productId));
       const uniqueDiscountIds = [...new Set(discountIds.filter(Boolean))];
       const discountRefs = uniqueDiscountIds.map((id) => firestore.collection('discounts').doc(id));
 
-      const productSnaps = await Promise.all(productRefs.map((ref) => tx.get(ref)));
-      const discountSnaps = await Promise.all(discountRefs.map((ref) => tx.get(ref)));
+      const hasLoyaltyUpdate =
+        loyalty &&
+        loyalty.uid &&
+        (Number(loyalty.pointsUsed || 0) > 0 || Number(loyalty.pointsEarned || 0) > 0);
+      const userRef = hasLoyaltyUpdate ? firestore.collection('users').doc(loyalty.uid) : null;
+
+      const [productSnaps, discountSnaps, userSnap] = await Promise.all([
+        Promise.all(productRefs.map((ref) => tx.get(ref))),
+        Promise.all(discountRefs.map((ref) => tx.get(ref))),
+        userRef ? tx.get(userRef) : Promise.resolve(null),
+      ]);
 
       // Verify stock inside transaction
       for (let i = 0; i < items.length; i += 1) {
@@ -64,6 +95,18 @@ const store = {
         if (!Number.isFinite(currentStock) || currentStock < items[i].qty) {
           throw new ShopError('insufficient_stock', 409, { productId: items[i].productId });
         }
+      }
+
+      // Verify user points inside transaction
+      let nextUserPoints = null;
+      if (hasLoyaltyUpdate) {
+        const currentPoints = userSnap && userSnap.exists ? Number(userSnap.data().points || 0) : 0;
+        const pointsUsed = Number(loyalty.pointsUsed || 0);
+        const pointsEarned = Number(loyalty.pointsEarned || 0);
+        if (pointsUsed > 0 && currentPoints < pointsUsed) {
+          throw new ShopError('insufficient_points', 409);
+        }
+        nextUserPoints = Math.max(0, currentPoints - pointsUsed) + pointsEarned;
       }
 
       // All reads done — now perform writes
@@ -84,6 +127,10 @@ const store = {
         if (!discountSnaps[i].exists) continue;
         const currentUsed = Number(discountSnaps[i].data().usedCount ?? 0);
         tx.update(discountRefs[i], { usedCount: currentUsed + 1, updatedAt: serverTs() });
+      }
+
+      if (userRef && nextUserPoints !== null) {
+        tx.set(userRef, { points: nextUserPoints, updatedAt: serverTs() }, { merge: true });
       }
     });
   },
@@ -110,8 +157,18 @@ const store = {
         .map((id) => firestore.collection('shopProducts').doc(id));
       const discountRefs = uniqueDiscountIds.map((id) => firestore.collection('discounts').doc(id));
 
-      const productSnaps = await Promise.all(productRefs.map((ref) => tx.get(ref)));
-      const discountSnaps = await Promise.all(discountRefs.map((ref) => tx.get(ref)));
+      const loyalty = order.loyalty && typeof order.loyalty === 'object' ? order.loyalty : null;
+      const hasLoyaltyUpdate =
+        loyalty &&
+        loyalty.uid &&
+        (Number(loyalty.pointsUsed || 0) > 0 || Number(loyalty.pointsEarned || 0) > 0);
+      const userRef = hasLoyaltyUpdate ? firestore.collection('users').doc(loyalty.uid) : null;
+
+      const [productSnaps, discountSnaps, userSnap] = await Promise.all([
+        Promise.all(productRefs.map((ref) => tx.get(ref))),
+        Promise.all(discountRefs.map((ref) => tx.get(ref))),
+        userRef ? tx.get(userRef) : Promise.resolve(null),
+      ]);
 
       const expectedOre = toOre(order.total || 0);
       const needsReview = typeof amountTotalOre === 'number' && amountTotalOre !== expectedOre;
@@ -161,6 +218,15 @@ const store = {
         tx.update(discountRefs[i], { usedCount: currentUsed + 1, updatedAt: serverTs() });
       }
 
+      // Idempotently update loyalty points
+      if (userRef) {
+        const currentPoints = userSnap && userSnap.exists ? Number(userSnap.data().points || 0) : 0;
+        const pointsUsed = Number(loyalty.pointsUsed || 0);
+        const pointsEarned = Number(loyalty.pointsEarned || 0);
+        const nextPoints = Math.max(0, currentPoints - pointsUsed) + pointsEarned;
+        tx.set(userRef, { points: nextPoints, updatedAt: serverTs() }, { merge: true });
+      }
+
       return { updated: true, needsReview, total: Number(order.total || 0) };
     });
   },
@@ -199,6 +265,18 @@ const service = createShopService({
   store,
   stripeFactory: (secretKey) => new Stripe(secretKey),
 });
+
+async function extractVerifiedUid(req) {
+  const authHeader = req.get('authorization') || '';
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!match || !match[1]) return null;
+  try {
+    const decoded = await getAuth().verifyIdToken(match[1].trim());
+    return decoded && decoded.uid ? decoded.uid : null;
+  } catch {
+    return null;
+  }
+}
 
 async function handler(req, res) {
   res.set('Cache-Control', 'no-store').set('X-Content-Type-Options', 'nosniff');
@@ -246,10 +324,12 @@ async function handler(req, res) {
       return res.status(200).json(await service.getPromotions());
     }
     if (req.method === 'POST' && path === '/quote') {
-      return res.status(200).json(await service.quote(req.body || {}));
+      const uid = await extractVerifiedUid(req);
+      return res.status(200).json(await service.quote(req.body || {}, { uid }));
     }
     if (req.method === 'POST' && path === '/checkout') {
-      return res.status(200).json(await service.checkout(req.body || {}));
+      const uid = await extractVerifiedUid(req);
+      return res.status(200).json(await service.checkout(req.body || {}, { uid }));
     }
 
     throw new ShopError('not_found', 404);

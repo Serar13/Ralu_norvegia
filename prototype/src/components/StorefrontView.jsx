@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ShoppingBag, Sparkles, Tag, Check, X, Truck, ShieldCheck } from 'lucide-react';
-import { PRODUCTS } from '../data.js';
+import { ShoppingBag, Sparkles, Tag, Check, X, Truck, ShieldCheck, Award } from 'lucide-react';
+import { PRODUCTS as DEFAULT_PRODUCTS } from '../data.js';
 
 function formatCountdown(sec) {
   const h = String(Math.floor(sec / 3600)).padStart(2, '0');
@@ -10,6 +10,7 @@ function formatCountdown(sec) {
 }
 
 export default function StorefrontView({
+  products = DEFAULT_PRODUCTS,
   happyHourActive,
   freeShippingThreshold,
   shippingFee,
@@ -25,6 +26,10 @@ export default function StorefrontView({
   onRemoveCode,
   onCheckout,
   orderPlaced,
+  loyaltyConfig = { minOrderForRedeem: 599, maxDiscountPctOfCart: 15, appSubscriberMultiplier: true },
+  userPoints = 640,
+  usePoints = false,
+  onToggleUsePoints,
 }) {
   const [secondsLeft, setSecondsLeft] = useState(5025); // 01:23:45
   const [payMethod, setPayMethod] = useState('vipps');
@@ -37,7 +42,7 @@ export default function StorefrontView({
   const cartLines = Object.entries(cart)
     .filter(([, qty]) => qty > 0)
     .map(([id, qty]) => {
-      const prod = PRODUCTS.find((p) => p.id === id);
+      const prod = products.find((p) => p.id === id);
       if (!prod) return null;
       const unitAfterHappy = happyHourActive ? Math.round(prod.price * 0.8) : prod.price;
       return { ...prod, qty, unitAfterHappy, lineGross: prod.price * qty, lineAfterHappy: unitAfterHappy * qty };
@@ -49,12 +54,20 @@ export default function StorefrontView({
   const happySavings = happyHourActive ? cartLines.reduce((s, l) => s + (l.lineGross - l.lineAfterHappy), 0) : 0;
   const afterHappy = grossSubtotal - happySavings;
   const codeSavings = appliedCode === 'VELKOMMEN10' ? Math.round(afterHappy * 0.1) : 0;
-  const netSubtotal = afterHappy - codeSavings;
-  const freeShippingReached = freeShippingThreshold > 0 && netSubtotal >= freeShippingThreshold;
+  const beforePoints = afterHappy - codeSavings;
+
+  const minOrderMet = beforePoints >= loyaltyConfig.minOrderForRedeem;
+  const maxPointsDiscountKr = Math.floor(beforePoints * (loyaltyConfig.maxDiscountPctOfCart / 100));
+  const eligiblePointsSavings = minOrderMet && userPoints >= 500 ? Math.min(50, maxPointsDiscountKr) : 0;
+  const pointsSavings = usePoints ? eligiblePointsSavings : 0;
+
+  const netSubtotal = Math.max(0, beforePoints - pointsSavings);
+  const freeShippingReached = freeShippingThreshold > 0 && beforePoints >= freeShippingThreshold;
   const shipping = cartLines.length === 0 ? 0 : freeShippingReached ? 0 : shippingFee;
   const grandTotal = netSubtotal + shipping;
-  const remainingForFree = Math.max(0, freeShippingThreshold - netSubtotal);
-  const shipPct = freeShippingThreshold > 0 ? Math.min(100, Math.round((netSubtotal / freeShippingThreshold) * 100)) : 100;
+  const remainingForFree = Math.max(0, freeShippingThreshold - beforePoints);
+  const shipPct = freeShippingThreshold > 0 ? Math.min(100, Math.round((beforePoints / freeShippingThreshold) * 100)) : 100;
+  const earnedPointsPreview = Math.max(10, Math.round(grandTotal / 10));
 
   return (
     <div>
@@ -103,7 +116,7 @@ export default function StorefrontView({
       </section>
 
       <div className="products-grid">
-        {PRODUCTS.map((p) => {
+        {products.map((p) => {
           const discounted = happyHourActive ? Math.round(p.price * 0.8) : p.price;
           return (
             <article className="product-card" key={p.id}>
@@ -235,6 +248,35 @@ export default function StorefrontView({
                         </div>
                       )}
 
+                      <div className="loyalty-cart-box">
+                        <div className="loyalty-cart-top">
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--teal)' }}>
+                            <Award size={15} /> Vaskmedmeg Club
+                          </span>
+                          <span>🔥 {userPoints} poeng • 104 dager • 🥇 Gull VIP</span>
+                        </div>
+                        <button
+                          type="button"
+                          data-tour="use-points-toggle"
+                          className={`loyalty-toggle-btn ${usePoints && pointsSavings > 0 ? 'active' : ''}`}
+                          disabled={!minOrderMet || eligiblePointsSavings <= 0}
+                          onClick={() => onToggleUsePoints && onToggleUsePoints()}
+                        >
+                          <span>
+                            {usePoints && pointsSavings > 0
+                              ? `✓ 500 poeng brukt (−${pointsSavings} kr)`
+                              : `Bruk 500 poeng (−${eligiblePointsSavings || 50} kr)`}
+                          </span>
+                          <span style={{ fontSize: '0.72rem', opacity: 0.9 }}>
+                            {minOrderMet ? `Maks ${loyaltyConfig.maxDiscountPctOfCart}% tak` : `Min. ${loyaltyConfig.minOrderForRedeem} kr`}
+                          </span>
+                        </button>
+                        <div className="loyalty-earn-pill">
+                          <span>✨ Du tjener +{earnedPointsPreview} poeng på denne ordren</span>
+                          <span style={{ color: 'var(--muted)', fontWeight: 600 }}>104 dager streak</span>
+                        </div>
+                      </div>
+
                       <div className="totals-box">
                         <div className="totals-line">
                           <span>Delsum</span>
@@ -250,6 +292,12 @@ export default function StorefrontView({
                           <div className="totals-line discount">
                             <span>🏷️ Kode: {appliedCode} (-10%)</span>
                             <span>−{codeSavings} kr</span>
+                          </div>
+                        )}
+                        {pointsSavings > 0 && (
+                          <div className="totals-line discount">
+                            <span>🥇 Vaskmedmeg Club (500 poeng)</span>
+                            <span>−{pointsSavings} kr</span>
                           </div>
                         )}
                         <div className="totals-line">

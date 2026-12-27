@@ -3245,3 +3245,120 @@ main {
   font-size: 0.86rem;
   line-height: 1.45;
 }
+
+/* ── Cart Vaskmedmeg Club (Loyalty & Streak) ─────────────────────────── */
+.cart-loyalty-box {
+  background: linear-gradient(135deg, #eef9f6 0%, #f8fdfb 100%);
+  border: 1px solid #bfe3da;
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cart-loyalty-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cart-loyalty-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.cart-loyalty-stats strong {
+  font-size: 0.88rem;
+  color: #23767b;
+}
+
+.cart-loyalty-tier {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #bfe3da;
+  color: #23767b;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.cart-loyalty-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #d4ece6;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+  transition: border-color 0.15s ease;
+}
+
+.cart-loyalty-toggle:hover:not(.is-disabled) {
+  border-color: #72c0b3;
+}
+
+.cart-loyalty-toggle.is-disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.cart-loyalty-toggle input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: #23767b;
+  margin: 0;
+  cursor: pointer;
+}
+
+.cart-loyalty-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #b85249;
+  font-weight: 500;
+}
+
+.cart-loyalty-earn {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #23767b;
+  font-weight: 600;
+}
+
+.cart-loyalty-teaser {
+  background: #f3fbf8;
+  border: 1px dashed #9fd4c8;
+  border-radius: var(--radius);
+  padding: 11px 13px;
+  margin: 12px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cart-loyalty-teaser p {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.4;
+  color: #23767b;
+  font-weight: 500;
+}
+
+.cart-breakdown-row.is-loyalty {
+  color: #23767b;
+  font-weight: 700;
+}

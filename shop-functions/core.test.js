@@ -3,6 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  DEFAULT_LOYALTY_CONFIG,
+  normalizeLoyaltyConfig,
+  evaluateLoyalty,
   evaluateSchedule,
   calculateQuote,
   generateKid,
@@ -22,6 +25,7 @@ function makeMemoryStore(seed = {}) {
   const products = new Map((seed.products || []).map((p) => [p.id, { ...p }]));
   const discounts = new Map((seed.discounts || []).map((d) => [d.id, { ...d }]));
   const orders = new Map((seed.orders || []).map((o) => [o.id, structuredClone(o)]));
+  const users = new Map((seed.users || []).map((u) => [u.uid, { ...u }]));
   const events = [];
   let seq = 1;
 
@@ -29,9 +33,11 @@ function makeMemoryStore(seed = {}) {
     products,
     discounts,
     orders,
+    users,
     events,
     siteConfig: seed.siteConfig || { shippingFee: 99, freeShippingThreshold: 1000, bankAccount: '1234.56.78901' },
     privateConfig: seed.privateConfig || {},
+    loyaltyConfig: seed.loyaltyConfig || null,
 
     newOrderId() {
       const id = `ord_${seq}`;
@@ -50,14 +56,35 @@ function makeMemoryStore(seed = {}) {
     async getPrivateConfig() {
       return this.privateConfig;
     },
+    async getLoyaltyConfig() {
+      return normalizeLoyaltyConfig(this.loyaltyConfig);
+    },
+    async getUserProfile(uid) {
+      if (!uid) return null;
+      const u = users.get(uid);
+      if (!u) return { uid, points: 0, streakCount: 0, isSubscribed: false };
+      return {
+        uid,
+        points: Number(u.points || 0),
+        streakCount: Number(u.streakCount || 0),
+        isSubscribed: Boolean(u.isSubscribed || u.subscriptionStatus === 'active'),
+      };
+    },
     async createOrder(orderId, orderDoc) {
       orders.set(orderId, structuredClone({ id: orderId, ...orderDoc }));
     },
-    async createBankTransferOrder({ orderId, orderDoc, items, discountIds }) {
+    async createBankTransferOrder({ orderId, orderDoc, items, discountIds, loyalty = null }) {
       for (const it of items) {
         const p = products.get(it.productId);
         if (!p || p.active === false) throw new ShopError('product_unavailable', 400, { productId: it.productId });
         if ((p.inventory ?? 0) < it.qty) throw new ShopError('insufficient_stock', 409, { productId: it.productId });
+      }
+      if (loyalty && loyalty.uid && Number(loyalty.pointsUsed || 0) > 0) {
+        const u = users.get(loyalty.uid);
+        const currentPoints = u ? Number(u.points || 0) : 0;
+        if (currentPoints < Number(loyalty.pointsUsed)) {
+          throw new ShopError('insufficient_points', 409);
+        }
       }
       orders.set(orderId, structuredClone({ id: orderId, ...orderDoc }));
       for (const it of items) {
@@ -67,6 +94,11 @@ function makeMemoryStore(seed = {}) {
       for (const id of new Set(discountIds.filter(Boolean))) {
         const d = discounts.get(id);
         if (d) d.usedCount = Number(d.usedCount ?? 0) + 1;
+      }
+      if (loyalty && loyalty.uid && (Number(loyalty.pointsUsed || 0) > 0 || Number(loyalty.pointsEarned || 0) > 0)) {
+        const u = users.get(loyalty.uid) || { uid: loyalty.uid, points: 0, streakCount: 0, isSubscribed: false };
+        u.points = Math.max(0, Number(u.points || 0) - Number(loyalty.pointsUsed || 0)) + Number(loyalty.pointsEarned || 0);
+        users.set(loyalty.uid, u);
       }
     },
     async markOrderPaid({ orderId, paymentIntentId, amountTotalOre, nowMs }) {
@@ -90,6 +122,12 @@ function makeMemoryStore(seed = {}) {
       for (const d of order.discounts || []) {
         const disc = discounts.get(d.id);
         if (disc) disc.usedCount = Number(disc.usedCount ?? 0) + 1;
+      }
+      const loyalty = order.loyalty;
+      if (loyalty && loyalty.uid && (Number(loyalty.pointsUsed || 0) > 0 || Number(loyalty.pointsEarned || 0) > 0)) {
+        const u = users.get(loyalty.uid) || { uid: loyalty.uid, points: 0, streakCount: 0, isSubscribed: false };
+        u.points = Math.max(0, Number(u.points || 0) - Number(loyalty.pointsUsed || 0)) + Number(loyalty.pointsEarned || 0);
+        users.set(loyalty.uid, u);
       }
       return { updated: true, needsReview, total: order.total };
     },
@@ -623,4 +661,328 @@ test('Stripe webhook checkout.session.expired marks order cancelled and expired'
   assert.equal(order.customer.paymentStatus, 'expired');
   assert.equal(order.timeline.length, 1);
   assert.equal(order.timeline[0].type, 'expired');
+});
+
+// ── 6. Loyalty & Streak ("Vaskmedmeg Club") ─────────────────────────────────
+
+test('Loyalty: GET /promotions exposes normalized loyalty summary', async () => {
+  const store = makeMemoryStore({
+    loyaltyConfig: { enabled: true, maxDiscountPctOfCart: 12, minOrderForRedeem: 699 },
+  });
+  const svc = createShopService({ store, now: () => new Date('2026-05-01T12:00:00Z') });
+  const res = await svc.getPromotions();
+  assert.equal(res.loyalty.enabled, true);
+  assert.equal(res.loyalty.maxDiscountPctOfCart, 12);
+  assert.equal(res.loyalty.minOrderForRedeem, 699);
+  assert.equal(res.loyalty.krPerPoint, DEFAULT_LOYALTY_CONFIG.krPerPoint);
+  assert.equal(res.loyalty.pointsPerNok, DEFAULT_LOYALTY_CONFIG.pointsPerNok);
+  assert.equal(res.loyalty.stackWithPromotions, false);
+  assert.equal(res.loyalty.tiers.length, 4);
+});
+
+test('Loyalty: 30/60/100/200-day streak tiers apply correct benefits and respect minOrder', () => {
+  const productsById = new Map([
+    ['p1', { id: 'p1', title: 'Vaskepakke', price: 200, category: 'Bad', active: true, inventory: 10 }],
+  ]);
+  const loyaltyConfig = { ...DEFAULT_LOYALTY_CONFIG, enabled: true };
+  const siteConfig = { shippingFee: 99, freeShippingThreshold: 1000 };
+
+  // 30d -> Bronse (early_happy_hour, no direct cart discount)
+  const q30 = calculateQuote({
+    items: [{ id: 'p1', qty: 3 }], // 600 NOK
+    productsById,
+    siteConfig,
+    loyaltyConfig,
+    userProfile: { uid: 'u1', points: 0, streakCount: 30, isSubscribed: false },
+  });
+  assert.equal(q30.loyalty.tier.id, 'bronse');
+  assert.equal(q30.loyalty.tierSavings, 0);
+  assert.equal(q30.loyalty.freeShippingFromTier, false);
+  assert.equal(q30.shipping, 99);
+  assert.equal(q30.loyalty.pointsEarned, 60); // 600 * 0.1
+
+  // 60d -> Sølv (free_shipping when subtotal >= 499)
+  const q60Below = calculateQuote({
+    items: [{ id: 'p1', qty: 2 }], // 400 NOK < 499
+    productsById,
+    siteConfig,
+    loyaltyConfig,
+    userProfile: { uid: 'u2', points: 0, streakCount: 60, isSubscribed: false },
+  });
+  assert.equal(q60Below.loyalty.tier.id, 'solv');
+  assert.equal(q60Below.loyalty.freeShippingFromTier, false);
+  assert.equal(q60Below.shipping, 99);
+
+  const q60Above = calculateQuote({
+    items: [{ id: 'p1', qty: 3 }], // 600 NOK >= 499
+    productsById,
+    siteConfig,
+    loyaltyConfig,
+    userProfile: { uid: 'u2', points: 0, streakCount: 60, isSubscribed: false },
+  });
+  assert.equal(q60Above.loyalty.tier.id, 'solv');
+  assert.equal(q60Above.loyalty.freeShippingFromTier, true);
+  assert.equal(q60Above.shipping, 0);
+  assert.equal(q60Above.total, 600);
+
+  // 100d -> Gull VIP (10% off when subtotal >= 499)
+  const q100 = calculateQuote({
+    items: [{ id: 'p1', qty: 3 }], // 600 NOK -> 10% = 60 NOK off
+    productsById,
+    siteConfig,
+    loyaltyConfig,
+    userProfile: { uid: 'u3', points: 0, streakCount: 100, isSubscribed: false },
+  });
+  assert.equal(q100.loyalty.tier.id, 'gull');
+  assert.equal(q100.loyalty.tierSavings, 60);
+  assert.equal(q100.discountTotal, 60);
+  assert.equal(q100.total, 639); // 600 - 60 + 99 shipping
+  assert.equal(q100.loyalty.pointsEarned, 54); // 540 * 0.1
+
+  // 200d -> Diamant (free_gift when subtotal >= 799)
+  const q200 = calculateQuote({
+    items: [{ id: 'p1', qty: 4 }], // 800 NOK >= 799
+    productsById,
+    siteConfig,
+    loyaltyConfig,
+    userProfile: { uid: 'u4', points: 0, streakCount: 200, isSubscribed: false },
+  });
+  assert.equal(q200.loyalty.tier.id, 'diamant');
+  assert.equal(q200.loyalty.freeGiftFromTier, true);
+  assert.equal(q200.loyalty.tierSavings, 0);
+});
+
+test('Loyalty: maxDiscountPctOfCart caps combined tier + points and Stripe øre line items sum exactly', () => {
+  const productsById = new Map([
+    ['p1', { id: 'p1', title: 'A', price: 333, active: true, inventory: 10 }],
+    ['p2', { id: 'p2', title: 'B', price: 334, active: true, inventory: 10 }],
+    ['p3', { id: 'p3', title: 'C', price: 333, active: true, inventory: 10 }],
+  ]);
+  // Subtotal = 1000 NOK (100000 øre). maxDiscountPctOfCart = 15% => 150 NOK cap.
+  // Gull VIP (100d) takes 10% = 100 NOK. Remaining loyalty cap = 50 NOK = 500 points (at 0.1 kr/pt).
+  const q = calculateQuote({
+    items: [{ id: 'p1', qty: 1 }, { id: 'p2', qty: 1 }, { id: 'p3', qty: 1 }],
+    productsById,
+    siteConfig: { shippingFee: 99, freeShippingThreshold: 1500 },
+    loyaltyConfig: { ...DEFAULT_LOYALTY_CONFIG, enabled: true, maxDiscountPctOfCart: 15 },
+    userProfile: { uid: 'u_vip', points: 2000, streakCount: 100, isSubscribed: true },
+    usePoints: 2000,
+  });
+
+  assert.equal(q.loyalty.tier.id, 'gull');
+  assert.equal(q.loyalty.tierSavings, 100);
+  assert.equal(q.loyalty.pointsSavings, 50);
+  assert.equal(q.loyalty.pointsApplied, 500); // back-calculated, never over-deducts
+  assert.equal(q.discountTotal, 150);
+  assert.equal(q.total, 949); // 1000 - 150 + 99 shipping
+  // Subscriber multiplier (2x) on final paid product subtotal 850 NOK -> floor(850 * 0.1 * 2) = 170
+  assert.equal(q.loyalty.pointsEarned, 170);
+
+  // Verify Stripe line items sum to exact øre total (94900 øre)
+  const stripeItems = buildStripeLineItems(q._detailedLines, q._totalsOre.shippingOre, q._totalsOre.totalOre);
+  const stripeSum = stripeItems.reduce((s, li) => s + li.price_data.unit_amount * li.quantity, 0);
+  assert.equal(stripeSum, 94900);
+});
+
+test('Loyalty: minOrderForRedeem and minRedeemPoints guard points redemption', () => {
+  const cfg = { ...DEFAULT_LOYALTY_CONFIG, enabled: true, minOrderForRedeem: 599, minRedeemPoints: 250 };
+
+  // Subtotal 500 NOK < 599 NOK -> blockedReason: 'min_order'
+  const rMinOrder = evaluateLoyalty({
+    loyaltyConfig: cfg,
+    userProfile: { uid: 'u1', points: 1000, streakCount: 10, isSubscribed: false },
+    subtotalOre: toOre(500),
+    existingDiscountOre: 0,
+    shippingOre: toOre(99),
+    usePoints: 500,
+  });
+  assert.equal(rMinOrder.blockedReason, 'min_order');
+  assert.equal(rMinOrder.pointsApplied, 0);
+  assert.equal(rMinOrder.pointsSavings, 0);
+  assert.equal(rMinOrder.pointsEarned, 50);
+
+  // Subtotal 700 NOK >= 599, but pointsBalance 200 < 250 -> blockedReason: 'min_points'
+  const rMinPoints = evaluateLoyalty({
+    loyaltyConfig: cfg,
+    userProfile: { uid: 'u1', points: 200, streakCount: 10, isSubscribed: false },
+    subtotalOre: toOre(700),
+    existingDiscountOre: 0,
+    shippingOre: toOre(99),
+    usePoints: 200,
+  });
+  assert.equal(rMinPoints.blockedReason, 'min_points');
+  assert.equal(rMinPoints.pointsApplied, 0);
+  assert.equal(rMinPoints.pointsSavings, 0);
+  assert.equal(rMinPoints.pointsEarned, 70);
+});
+
+test('Loyalty: stackWithPromotions=false blocks loyalty discount when promo active but still earns points', () => {
+  const productsById = new Map([
+    ['p1', { id: 'p1', title: 'Spray', price: 800, category: 'Bad', active: true, inventory: 10 }],
+  ]);
+  const discounts = [
+    { id: 'auto1', title: 'Happy Hour 10%', kind: 'automatic', type: 'percent', value: 10, active: true },
+  ];
+  const userProfile = { uid: 'u1', points: 1000, streakCount: 100, isSubscribed: false };
+
+  // stackWithPromotions: false -> cannot_stack, promo 80 NOK applies, loyalty discount = 0, pointsEarned = 72
+  const qBlocked = calculateQuote({
+    items: [{ id: 'p1', qty: 1 }],
+    productsById,
+    discounts,
+    siteConfig: { shippingFee: 0, freeShippingThreshold: 0 },
+    loyaltyConfig: { ...DEFAULT_LOYALTY_CONFIG, enabled: true, stackWithPromotions: false },
+    userProfile,
+    usePoints: 500,
+  });
+  assert.equal(qBlocked.loyalty.blockedReason, 'cannot_stack');
+  assert.equal(qBlocked.loyalty.tierSavings, 0);
+  assert.equal(qBlocked.loyalty.pointsApplied, 0);
+  assert.equal(qBlocked.loyalty.pointsSavings, 0);
+  assert.equal(qBlocked.loyalty.pointsEarned, 72); // (800 - 80) * 0.1 = 72
+  assert.equal(qBlocked.discountTotal, 80);
+  assert.equal(qBlocked.total, 720);
+
+  // stackWithPromotions: true -> promo 80 NOK + Gull 10% (80 NOK) + points capped at 15% of 800 (120 NOK -> 40 NOK points = 400 pts)
+  const qStacked = calculateQuote({
+    items: [{ id: 'p1', qty: 1 }],
+    productsById,
+    discounts,
+    siteConfig: { shippingFee: 0, freeShippingThreshold: 0 },
+    loyaltyConfig: { ...DEFAULT_LOYALTY_CONFIG, enabled: true, stackWithPromotions: true },
+    userProfile,
+    usePoints: 500,
+  });
+  assert.equal(qStacked.loyalty.blockedReason, null);
+  assert.equal(qStacked.loyalty.tierSavings, 80);
+  assert.equal(qStacked.loyalty.pointsSavings, 40);
+  assert.equal(qStacked.loyalty.pointsApplied, 400);
+  assert.equal(qStacked.discountTotal, 200);
+  assert.equal(qStacked.total, 600);
+});
+
+test('Loyalty: requireActiveSubscription blocks non-subscribers and rewards subscribers', () => {
+  const cfg = { ...DEFAULT_LOYALTY_CONFIG, enabled: true, requireActiveSubscription: true, subscriberPointsMultiplier: 2 };
+
+  const nonSub = evaluateLoyalty({
+    loyaltyConfig: cfg,
+    userProfile: { uid: 'u1', points: 500, streakCount: 100, isSubscribed: false },
+    subtotalOre: toOre(800),
+    existingDiscountOre: 0,
+    shippingOre: toOre(99),
+    usePoints: 300,
+  });
+  assert.equal(nonSub.blockedReason, 'subscription_required');
+  assert.equal(nonSub.tierSavings, 0);
+  assert.equal(nonSub.pointsApplied, 0);
+  assert.equal(nonSub.pointsSavings, 0);
+  assert.equal(nonSub.pointsEarned, 0);
+
+  const sub = evaluateLoyalty({
+    loyaltyConfig: cfg,
+    userProfile: { uid: 'u2', points: 500, streakCount: 100, isSubscribed: true },
+    subtotalOre: toOre(800),
+    existingDiscountOre: 0,
+    shippingOre: toOre(99),
+    usePoints: 300,
+  });
+  assert.equal(sub.blockedReason, null);
+  assert.equal(sub.tierSavings, 80);
+  assert.equal(sub.pointsApplied, 300);
+  assert.equal(sub.pointsSavings, 30);
+  // Final paid = 800 - 80 - 30 = 690 NOK -> floor(690 * 0.1 * 2) = 138
+  assert.equal(sub.pointsEarned, 138);
+});
+
+test('Loyalty: atomic point deduction & earning on bank transfer checkout + 409 insufficient_points', async () => {
+  const store = makeMemoryStore({
+    products: [{ id: 'p1', title: 'Stor pakke', price: 800, category: 'Bad', active: true, inventory: 10 }],
+    siteConfig: { shippingFee: 0, freeShippingThreshold: 0, bankAccount: '1234.56.78901' },
+    loyaltyConfig: { ...DEFAULT_LOYALTY_CONFIG, enabled: true },
+    users: [{ uid: 'user_1', points: 600, streakCount: 10, isSubscribed: false }],
+  });
+  const svc = createShopService({ store, now: () => new Date('2026-05-01T12:00:00Z') });
+  const customer = { name: 'Kari', email: 'kari@example.no', address: 'Oslo 1' };
+
+  // Redeem 500 points (50 NOK off 800 -> 750 NOK paid -> 75 pts earned). New balance: 600 - 500 + 75 = 175
+  const res = await svc.checkout(
+    { items: [{ id: 'p1', qty: 1 }], customer, paymentMethod: 'bank_transfer', usePoints: 500 },
+    { uid: 'user_1' }
+  );
+  assert.equal(res.total, 750);
+  const order = store.orders.get(res.orderId);
+  assert.deepEqual(order.loyalty, {
+    uid: 'user_1',
+    pointsUsed: 500,
+    pointsSavings: 50,
+    tierId: null,
+    tierName: null,
+    tierSavings: 0,
+    freeGift: false,
+    pointsEarned: 75,
+  });
+  assert.equal(store.users.get('user_1').points, 175);
+
+  // Race condition: simulate user spending points right before transaction writes -> 409 insufficient_points
+  store.users.get('user_1').points = 500;
+  const origCreate = store.createBankTransferOrder.bind(store);
+  store.createBankTransferOrder = async (args) => {
+    store.users.get('user_1').points = 100; // drained concurrently!
+    return origCreate(args);
+  };
+  await assert.rejects(
+    () => svc.checkout({ items: [{ id: 'p1', qty: 1 }], customer, paymentMethod: 'bank_transfer', usePoints: 400 }, { uid: 'user_1' }),
+    (err) => err instanceof ShopError && err.status === 409 && err.code === 'insufficient_points'
+  );
+});
+
+test('Loyalty: Stripe checkout + idempotent webhook deducts used points and awards earned points once', async () => {
+  const store = makeMemoryStore({
+    products: [{ id: 'p1', title: 'Stor pakke', price: 800, category: 'Bad', active: true, inventory: 10 }],
+    siteConfig: { shippingFee: 0, freeShippingThreshold: 0 },
+    privateConfig: { stripeSecretKey: 'sk_test_123', stripeWebhookSecret: 'whsec_123' },
+    loyaltyConfig: { ...DEFAULT_LOYALTY_CONFIG, enabled: true },
+    users: [{ uid: 'user_stripe', points: 600, streakCount: 100, isSubscribed: false }],
+  });
+
+  let nextEvent;
+  const svc = createShopService({
+    store,
+    now: () => new Date('2026-05-01T12:00:00Z'),
+    stripeFactory: () => ({
+      checkout: {
+        sessions: {
+          async create() {
+            return { id: 'cs_loyalty', url: 'https://checkout.stripe.com/pay/cs_loyalty' };
+          },
+        },
+      },
+      webhooks: {
+        constructEvent: () => nextEvent,
+      },
+    }),
+  });
+
+  const customer = { name: 'Ola', email: 'ola@example.no', address: 'Oslo 2' };
+  // Subtotal 800. Max loyalty 15% = 120. Gull 10% = 80. Remaining cap = 40 = 400 pts.
+  // Total = 800 - 120 = 680 NOK. Earned = floor(680 * 0.1) = 68 pts.
+  const checkoutRes = await svc.checkout(
+    { items: [{ id: 'p1', qty: 1 }], customer, paymentMethod: 'stripe', usePoints: 600 },
+    { uid: 'user_stripe' }
+  );
+  assert.equal(checkoutRes.total, 680);
+  // Points NOT deducted until Stripe webhook confirms payment
+  assert.equal(store.users.get('user_stripe').points, 600);
+
+  nextEvent = {
+    type: 'checkout.session.completed',
+    data: { object: { id: 'cs_loyalty', payment_intent: 'pi_loy', amount_total: 68000, metadata: { orderId: checkoutRes.orderId } } },
+  };
+  await svc.stripeWebhook({ rawBody: Buffer.from('{}'), signature: 'valid_sig' });
+  // 600 - 400 + 68 = 268
+  assert.equal(store.users.get('user_stripe').points, 268);
+
+  // Duplicate webhook delivery -> MUST NOT double-deduct or double-award!
+  await svc.stripeWebhook({ rawBody: Buffer.from('{}'), signature: 'valid_sig' });
+  assert.equal(store.users.get('user_stripe').points, 268);
 });

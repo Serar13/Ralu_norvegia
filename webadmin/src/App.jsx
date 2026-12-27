@@ -8,6 +8,7 @@ import Products from './pages/Products.jsx';
 import Orders from './pages/Orders.jsx';
 import Customers from './pages/Customers.jsx';
 import Discounts from './pages/Discounts.jsx';
+import Loyalty from './pages/Loyalty.jsx';
 import Users from './pages/Users.jsx';
 import TaskTemplates from './pages/TaskTemplates.jsx';
 import Rooms from './pages/Rooms.jsx';
@@ -34,6 +35,7 @@ export default function App() {
         <Route path="/orders" element={<Orders />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/discounts" element={<Discounts />} />
+        <Route path="/loyalty" element={<Loyalty />} />
         <Route path="/app" element={<AppDashboard />} />
         <Route path="/users" element={<Users />} />
         <Route path="/templates" element={<TaskTemplates />} />

@@ -191,6 +191,249 @@ function evaluateSchedule(schedule, nowInput, bounds = {}) {
   };
 }
 
+const DEFAULT_LOYALTY_CONFIG = {
+  enabled: false,
+  pointsPerNok: 0.1,
+  krPerPoint: 0.1,
+  minRedeemPoints: 250,
+  minOrderForRedeem: 599,
+  maxDiscountPctOfCart: 15,
+  stackWithPromotions: false,
+  requireActiveSubscription: false,
+  subscriberPointsMultiplier: 2,
+  tiers: [
+    { id: 'bronse', name: 'Bronse', minStreak: 30, rewardType: 'early_happy_hour', value: 2, minOrder: 0, badge: '🥉 Bronse (30d)', active: true },
+    { id: 'solv', name: 'Sølv', minStreak: 60, rewardType: 'free_shipping', value: 0, minOrder: 499, badge: '🥈 Sølv (60d)', active: true },
+    { id: 'gull', name: 'Gull VIP', minStreak: 100, rewardType: 'percent', value: 10, minOrder: 499, badge: '🥇 Gull VIP (100d)', active: true },
+    { id: 'diamant', name: 'Diamant', minStreak: 200, rewardType: 'free_gift', value: 0, minOrder: 799, badge: '💎 Diamant (200d)', active: true },
+  ],
+};
+
+function numOr(value, fallback, { min = -Infinity, max = Infinity } = {}) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function normalizeLoyaltyConfig(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const tiers = Array.isArray(src.tiers)
+    ? src.tiers
+        .filter((t) => t && typeof t === 'object')
+        .map((t) => ({
+          id: String(t.id || '').trim(),
+          name: String(t.name || '').trim(),
+          minStreak: Math.floor(numOr(t.minStreak, 0, { min: 0 })),
+          rewardType: String(t.rewardType || 'none').trim(),
+          value: numOr(t.value, 0, { min: 0 }),
+          minOrder: numOr(t.minOrder, 0, { min: 0 }),
+          badge: String(t.badge || '').trim(),
+          active: t.active !== false,
+        }))
+    : DEFAULT_LOYALTY_CONFIG.tiers.map((t) => ({ ...t }));
+
+  return {
+    enabled: src.enabled !== undefined ? Boolean(src.enabled) : DEFAULT_LOYALTY_CONFIG.enabled,
+    pointsPerNok: numOr(src.pointsPerNok, DEFAULT_LOYALTY_CONFIG.pointsPerNok, { min: 0 }),
+    krPerPoint: numOr(src.krPerPoint, DEFAULT_LOYALTY_CONFIG.krPerPoint, { min: 0.0001 }),
+    minRedeemPoints: Math.floor(numOr(src.minRedeemPoints, DEFAULT_LOYALTY_CONFIG.minRedeemPoints, { min: 0 })),
+    minOrderForRedeem: numOr(src.minOrderForRedeem, DEFAULT_LOYALTY_CONFIG.minOrderForRedeem, { min: 0 }),
+    maxDiscountPctOfCart: numOr(src.maxDiscountPctOfCart, DEFAULT_LOYALTY_CONFIG.maxDiscountPctOfCart, { min: 0, max: 50 }),
+    stackWithPromotions:
+      src.stackWithPromotions !== undefined
+        ? Boolean(src.stackWithPromotions)
+        : DEFAULT_LOYALTY_CONFIG.stackWithPromotions,
+    requireActiveSubscription:
+      src.requireActiveSubscription !== undefined
+        ? Boolean(src.requireActiveSubscription)
+        : DEFAULT_LOYALTY_CONFIG.requireActiveSubscription,
+    subscriberPointsMultiplier: numOr(
+      src.subscriberPointsMultiplier,
+      DEFAULT_LOYALTY_CONFIG.subscriberPointsMultiplier,
+      { min: 1 }
+    ),
+    tiers,
+  };
+}
+
+function distributeOreProportionally(targetOre, remainingOreByIndex, eligibleFilter = null) {
+  const allocation = new Array(remainingOreByIndex.length).fill(0);
+  const eligibleIndices = [];
+  let eligibleRemainingOre = 0;
+
+  for (let i = 0; i < remainingOreByIndex.length; i += 1) {
+    if (remainingOreByIndex[i] > 0 && (!eligibleFilter || eligibleFilter(i))) {
+      eligibleIndices.push(i);
+      eligibleRemainingOre += remainingOreByIndex[i];
+    }
+  }
+
+  const cappedTarget = Math.min(eligibleRemainingOre, Math.max(0, Math.round(targetOre)));
+  if (cappedTarget === 0 || eligibleIndices.length === 0) return allocation;
+
+  const shares = eligibleIndices.map((idx) => {
+    const exact = (cappedTarget * remainingOreByIndex[idx]) / eligibleRemainingOre;
+    const floored = Math.min(remainingOreByIndex[idx], Math.floor(exact));
+    return { idx, floored, remainder: exact - floored };
+  });
+  const allocated = shares.reduce((sum, s) => sum + s.floored, 0);
+  let leftover = cappedTarget - allocated;
+  shares.sort((a, b) => b.remainder - a.remainder || a.idx - b.idx);
+  for (const s of shares) {
+    if (leftover <= 0) break;
+    if (s.floored < remainingOreByIndex[s.idx]) {
+      s.floored += 1;
+      leftover -= 1;
+    }
+  }
+  for (const s of shares) {
+    allocation[s.idx] = s.floored;
+  }
+  return allocation;
+}
+
+function evaluateLoyalty({
+  loyaltyConfig,
+  userProfile = null,
+  subtotalOre = 0,
+  existingDiscountOre = 0,
+  shippingOre = 0,
+  usePoints = 0,
+} = {}) {
+  const cfg = normalizeLoyaltyConfig(loyaltyConfig);
+  const pointsBalance = userProfile ? Math.max(0, Math.floor(Number(userProfile.points || 0))) : 0;
+  const streakCount = userProfile ? Math.max(0, Math.floor(Number(userProfile.streakCount || 0))) : 0;
+  const isSubscribed = userProfile
+    ? Boolean(userProfile.isSubscribed || userProfile.subscriptionStatus === 'active')
+    : false;
+
+  const tier = userProfile
+    ? cfg.tiers
+        .filter((t) => t.active !== false && streakCount >= t.minStreak)
+        .sort((a, b) => b.minStreak - a.minStreak)[0] || null
+    : null;
+
+  if (!cfg.enabled || !userProfile) {
+    return {
+      enabled: cfg.enabled,
+      pointsBalance,
+      streakCount,
+      tier,
+      tierSavings: 0,
+      pointsRequested: 0,
+      pointsApplied: 0,
+      pointsSavings: 0,
+      freeShippingFromTier: false,
+      freeGiftFromTier: false,
+      pointsEarned: 0,
+      blockedReason: null,
+    };
+  }
+
+  const pointsRequested = Math.max(0, Math.floor(Number(usePoints || 0)));
+  const computeEarned = (finalProductOre) => {
+    const paidNok = fromOre(Math.max(0, finalProductOre));
+    const mult = isSubscribed ? cfg.subscriberPointsMultiplier : 1;
+    return Math.max(0, Math.floor(paidNok * cfg.pointsPerNok * mult));
+  };
+
+  if (cfg.requireActiveSubscription && !isSubscribed) {
+    return {
+      enabled: true,
+      pointsBalance,
+      streakCount,
+      tier,
+      tierSavings: 0,
+      pointsRequested,
+      pointsApplied: 0,
+      pointsSavings: 0,
+      freeShippingFromTier: false,
+      freeGiftFromTier: false,
+      pointsEarned: 0,
+      blockedReason: 'subscription_required',
+    };
+  }
+
+  if (!cfg.stackWithPromotions && existingDiscountOre > 0) {
+    const finalProductOre = Math.max(0, subtotalOre - existingDiscountOre);
+    return {
+      enabled: true,
+      pointsBalance,
+      streakCount,
+      tier,
+      tierSavings: 0,
+      pointsRequested,
+      pointsApplied: 0,
+      pointsSavings: 0,
+      freeShippingFromTier: false,
+      freeGiftFromTier: false,
+      pointsEarned: computeEarned(finalProductOre),
+      blockedReason: 'cannot_stack',
+    };
+  }
+
+  const maxLoyaltyOre = Math.floor((subtotalOre * Math.min(50, Math.max(0, cfg.maxDiscountPctOfCart))) / 100);
+  const remainingAfterPromoOre = Math.max(0, subtotalOre - existingDiscountOre);
+
+  let tierSavingsOre = 0;
+  let freeShippingFromTier = false;
+  let freeGiftFromTier = false;
+
+  if (tier && subtotalOre >= toOre(tier.minOrder || 0)) {
+    if (tier.rewardType === 'percent') {
+      const pct = Math.max(0, Math.min(100, Number(tier.value || 0)));
+      tierSavingsOre = Math.min(maxLoyaltyOre, remainingAfterPromoOre, Math.round((subtotalOre * pct) / 100));
+    } else if (tier.rewardType === 'free_shipping') {
+      freeShippingFromTier = shippingOre >= 0;
+    } else if (tier.rewardType === 'free_gift') {
+      freeGiftFromTier = true;
+    }
+  }
+
+  let blockedReason = null;
+  let pointsApplied = 0;
+  let pointsSavingsOre = 0;
+
+  if (pointsRequested > 0) {
+    if (subtotalOre < toOre(cfg.minOrderForRedeem)) {
+      blockedReason = 'min_order';
+    } else if (pointsBalance < cfg.minRedeemPoints) {
+      blockedReason = 'min_points';
+    } else {
+      const requested = Math.min(pointsRequested, pointsBalance);
+      const orePerPoint = toOre(cfg.krPerPoint);
+      if (requested > 0 && orePerPoint > 0) {
+        const requestedSavingsOre = requested * orePerPoint;
+        const remainingCapOre = Math.max(0, maxLoyaltyOre - tierSavingsOre);
+        const remainingCartOre = Math.max(0, subtotalOre - existingDiscountOre - tierSavingsOre);
+        pointsSavingsOre = Math.min(requestedSavingsOre, remainingCapOre, remainingCartOre);
+        if (pointsSavingsOre > 0) {
+          pointsApplied = Math.min(requested, Math.ceil(pointsSavingsOre / orePerPoint));
+        }
+      }
+    }
+  }
+
+  const finalProductOre = Math.max(0, subtotalOre - existingDiscountOre - tierSavingsOre - pointsSavingsOre);
+  const pointsEarned = computeEarned(finalProductOre);
+
+  return {
+    enabled: true,
+    pointsBalance,
+    streakCount,
+    tier,
+    tierSavings: fromOre(tierSavingsOre),
+    pointsRequested,
+    pointsApplied,
+    pointsSavings: fromOre(pointsSavingsOre),
+    freeShippingFromTier,
+    freeGiftFromTier,
+    pointsEarned,
+    blockedReason,
+  };
+}
+
 function toOre(nok) {
   return Math.round(Number(nok || 0) * 100);
 }
@@ -363,7 +606,17 @@ function formatAppliedDiscount(discount, effect) {
   };
 }
 
-function calculateQuote({ items, productsById, discounts = [], siteConfig = {}, code = '', now: nowInput }) {
+function calculateQuote({
+  items,
+  productsById,
+  discounts = [],
+  siteConfig = {},
+  code = '',
+  now: nowInput,
+  loyaltyConfig = null,
+  userProfile = null,
+  usePoints = 0,
+}) {
   const now = toDate(nowInput) || new Date();
 
   // Merge duplicate product IDs while preserving order
@@ -509,6 +762,30 @@ function calculateQuote({ items, productsById, discounts = [], siteConfig = {}, 
     applyEffect(validCodeDiscount, codeEffect);
   }
 
+  const promoDiscountOre = totalLineDiscountsOre.reduce((sum, v) => sum + v, 0);
+
+  // 4. Evaluate Loyalty & Streak ("Vaskmedmeg Club") if configured
+  const loyalty = evaluateLoyalty({
+    loyaltyConfig,
+    userProfile,
+    subtotalOre,
+    existingDiscountOre: promoDiscountOre,
+    shippingOre,
+    usePoints,
+  });
+
+  const loyaltyDiscountOre = toOre(loyalty.tierSavings) + toOre(loyalty.pointsSavings);
+  if (loyaltyDiscountOre > 0) {
+    const afterPromoRemaining = baseLines.map((l, i) => l.grossOre - totalLineDiscountsOre[i]);
+    const loyaltyLineDiscounts = distributeOreProportionally(loyaltyDiscountOre, afterPromoRemaining);
+    for (let i = 0; i < baseLines.length; i += 1) {
+      totalLineDiscountsOre[i] += loyaltyLineDiscounts[i];
+    }
+  }
+  if (loyalty.freeShippingFromTier) {
+    shippingOre = 0;
+  }
+
   const discountTotalOre = totalLineDiscountsOre.reduce((sum, v) => sum + v, 0);
   const totalOre = Math.max(0, subtotalOre - discountTotalOre + shippingOre);
   const amountToFreeShippingOre = freeShippingThresholdOre > 0
@@ -549,12 +826,13 @@ function calculateQuote({ items, productsById, discounts = [], siteConfig = {}, 
       totalOre,
     },
     code: codeStatus,
+    loyalty,
     freeShippingThreshold: fromOre(freeShippingThresholdOre),
     amountToFreeShipping: fromOre(amountToFreeShippingOre),
   };
 }
 
-function listPublicPromotions({ discounts = [], siteConfig = {}, now: nowInput }) {
+function listPublicPromotions({ discounts = [], siteConfig = {}, loyaltyConfig = null, now: nowInput }) {
   const now = toDate(nowInput) || new Date();
   const promotions = [];
 
@@ -583,11 +861,25 @@ function listPublicPromotions({ discounts = [], siteConfig = {}, now: nowInput }
     });
   }
 
+  const normalizedLoyalty = normalizeLoyaltyConfig(loyaltyConfig);
+
   return {
     promotions,
     shipping: {
       fee: Number(siteConfig.shippingFee || 0),
       freeShippingThreshold: Number(siteConfig.freeShippingThreshold || 0),
+    },
+    loyalty: {
+      enabled: normalizedLoyalty.enabled,
+      krPerPoint: normalizedLoyalty.krPerPoint,
+      pointsPerNok: normalizedLoyalty.pointsPerNok,
+      minRedeemPoints: normalizedLoyalty.minRedeemPoints,
+      minOrderForRedeem: normalizedLoyalty.minOrderForRedeem,
+      maxDiscountPctOfCart: normalizedLoyalty.maxDiscountPctOfCart,
+      stackWithPromotions: normalizedLoyalty.stackWithPromotions,
+      requireActiveSubscription: normalizedLoyalty.requireActiveSubscription,
+      subscriberPointsMultiplier: normalizedLoyalty.subscriberPointsMultiplier,
+      tiers: normalizedLoyalty.tiers,
     },
     serverTime: now.toISOString(),
   };
@@ -684,6 +976,9 @@ function buildStripeLineItems(detailedLines, shippingOre, expectedTotalOre) {
 
 module.exports = {
   OSLO_TZ,
+  DEFAULT_LOYALTY_CONFIG,
+  normalizeLoyaltyConfig,
+  evaluateLoyalty,
   toDate,
   toOsloParts,
   osloWallTimeToUtc,

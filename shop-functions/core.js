@@ -113,32 +113,58 @@ function isPaymentMethodTypeRejection(err) {
 }
 
 function createShopService({ store, stripeFactory, now = () => new Date(), kidGenerator = generateKid }) {
-  async function loadCatalogAndConfig() {
-    const [products, discounts, siteConfig] = await Promise.all([
+  async function loadCatalogAndConfig(uid = null) {
+    const [products, discounts, siteConfig, loyaltyConfig, userProfile] = await Promise.all([
       store.listProducts(),
       store.listDiscounts(),
       store.getSiteConfig(),
+      store.getLoyaltyConfig ? store.getLoyaltyConfig() : Promise.resolve(null),
+      uid && store.getUserProfile ? store.getUserProfile(uid) : Promise.resolve(null),
     ]);
     const productsById = new Map(products.map((p) => [p.id, p]));
-    return { productsById, discounts, siteConfig: siteConfig || {} };
+    return {
+      productsById,
+      discounts,
+      siteConfig: siteConfig || {},
+      loyaltyConfig: loyaltyConfig || null,
+      userProfile: userProfile || null,
+    };
   }
 
   async function getPromotions() {
-    const [discounts, siteConfig] = await Promise.all([
+    const [discounts, siteConfig, loyaltyConfig] = await Promise.all([
       store.listDiscounts(),
       store.getSiteConfig(),
+      store.getLoyaltyConfig ? store.getLoyaltyConfig() : Promise.resolve(null),
     ]);
-    return listPublicPromotions({ discounts, siteConfig: siteConfig || {}, now: now() });
+    return listPublicPromotions({
+      discounts,
+      siteConfig: siteConfig || {},
+      loyaltyConfig: loyaltyConfig || null,
+      now: now(),
+    });
   }
 
-  async function quote(body) {
+  async function quote(body, context = {}) {
     const items = validateItems(body?.items);
     const code = typeof body?.code === 'string' ? body.code : '';
-    const { productsById, discounts, siteConfig } = await loadCatalogAndConfig();
+    const uid = typeof context?.uid === 'string' && context.uid.trim() ? context.uid.trim() : null;
+    const usePoints = Math.max(0, Math.floor(Number(body?.usePoints || 0)));
+    const { productsById, discounts, siteConfig, loyaltyConfig, userProfile } = await loadCatalogAndConfig(uid);
 
     let result;
     try {
-      result = calculateQuote({ items, productsById, discounts, siteConfig, code, now: now() });
+      result = calculateQuote({
+        items,
+        productsById,
+        discounts,
+        siteConfig,
+        code,
+        now: now(),
+        loyaltyConfig,
+        userProfile,
+        usePoints,
+      });
     } catch (err) {
       if (err.code === 'product_unavailable') {
         throw new ShopError('product_unavailable', 400, { productId: err.productId });
@@ -150,7 +176,7 @@ function createShopService({ store, stripeFactory, now = () => new Date(), kidGe
     return publicQuote;
   }
 
-  async function checkout(body) {
+  async function checkout(body, context = {}) {
     const items = validateItems(body?.items);
     const customer = validateCustomer(body?.customer);
     const paymentMethod = typeof body?.paymentMethod === 'string' ? body.paymentMethod.trim() : '';
@@ -158,8 +184,10 @@ function createShopService({ store, stripeFactory, now = () => new Date(), kidGe
       throw new ShopError('invalid_payment_method', 400);
     }
     const code = typeof body?.code === 'string' ? body.code : '';
+    const uid = typeof context?.uid === 'string' && context.uid.trim() ? context.uid.trim() : null;
+    const usePoints = Math.max(0, Math.floor(Number(body?.usePoints || 0)));
 
-    const { productsById, discounts, siteConfig } = await loadCatalogAndConfig();
+    const { productsById, discounts, siteConfig, loyaltyConfig, userProfile } = await loadCatalogAndConfig(uid);
 
     // Check product availability & inventory before pricing/creating anything
     for (const item of items) {
@@ -173,10 +201,34 @@ function createShopService({ store, stripeFactory, now = () => new Date(), kidGe
       }
     }
 
-    const quoted = calculateQuote({ items, productsById, discounts, siteConfig, code, now: now() });
+    const quoted = calculateQuote({
+      items,
+      productsById,
+      discounts,
+      siteConfig,
+      code,
+      now: now(),
+      loyaltyConfig,
+      userProfile,
+      usePoints,
+    });
     const nowDate = now();
     const nowMs = nowDate.getTime();
     const appliedDiscountCode = quoted.discounts.find((d) => d.kind === 'code')?.code || null;
+
+    const orderLoyalty =
+      uid && quoted.loyalty && quoted.loyalty.enabled
+        ? {
+            uid,
+            pointsUsed: quoted.loyalty.pointsApplied || 0,
+            pointsSavings: quoted.loyalty.pointsSavings || 0,
+            tierId: quoted.loyalty.tier?.id || null,
+            tierName: quoted.loyalty.tier?.name || null,
+            tierSavings: quoted.loyalty.tierSavings || 0,
+            freeGift: Boolean(quoted.loyalty.freeGiftFromTier),
+            pointsEarned: quoted.loyalty.pointsEarned || 0,
+          }
+        : null;
 
     const orderItems = quoted._detailedLines.map((line) => ({
       productId: line.id,
@@ -213,6 +265,7 @@ function createShopService({ store, stripeFactory, now = () => new Date(), kidGe
         discountTotal: quoted.discountTotal,
         discounts: orderDiscounts,
         discountCode: appliedDiscountCode,
+        ...(orderLoyalty ? { loyalty: orderLoyalty } : {}),
         shipping: quoted.shipping,
         total: quoted.total,
         currency: 'NOK',
@@ -227,6 +280,7 @@ function createShopService({ store, stripeFactory, now = () => new Date(), kidGe
         orderDoc,
         items: orderItems,
         discountIds: orderDiscounts.map((d) => d.id),
+        loyalty: orderLoyalty,
       });
 
       await store.addEvent({
@@ -245,6 +299,7 @@ function createShopService({ store, stripeFactory, now = () => new Date(), kidGe
         kid,
         total: quoted.total,
         bankAccount: siteConfig.bankAccount || '',
+        ...(orderLoyalty ? { loyalty: orderLoyalty } : {}),
       };
     }
 
@@ -268,6 +323,7 @@ function createShopService({ store, stripeFactory, now = () => new Date(), kidGe
       discountTotal: quoted.discountTotal,
       discounts: orderDiscounts,
       discountCode: appliedDiscountCode,
+      ...(orderLoyalty ? { loyalty: orderLoyalty } : {}),
       shipping: quoted.shipping,
       total: quoted.total,
       currency: 'NOK',
@@ -326,6 +382,7 @@ function createShopService({ store, stripeFactory, now = () => new Date(), kidGe
       url: session.url,
       orderId,
       total: quoted.total,
+      ...(orderLoyalty ? { loyalty: orderLoyalty } : {}),
     };
   }
 
